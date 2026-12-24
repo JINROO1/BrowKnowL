@@ -2,6 +2,7 @@ package com.browknow.launcher.apps
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +57,8 @@ fun MonitorApp(
     onTogglePause: () -> Unit,
     onSetInterval: (Long) -> Unit,
     onKillProcess: (Int) -> Unit,
-    onToggleService: (String, Boolean) -> Unit
+    onToggleService: (String, Boolean) -> Unit,
+    onRefreshMonitor: () -> Unit = {}
 ) {
     val c = LocalBrowKnowColors.current
     val history = state.telemetryHistory
@@ -66,13 +70,29 @@ fun MonitorApp(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill("Temp ${"%.1f".format(latest?.tempC ?: 36.2f)}°C", BkAmber, compact = true)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusPill("Bat ${"%.1f".format(latest?.tempC ?: 36.2f)}°C", BkAmber, compact = true)
                 FilterChip(selected = state.telemetryIntervalMs == 500L, onClick = { onSetInterval(500L) }, label = { Text("0.5s") })
                 FilterChip(selected = state.telemetryIntervalMs == 1000L, onClick = { onSetInterval(1000L) }, label = { Text("1s") })
                 Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = onRefreshMonitor, modifier = Modifier.testTag("monitor_refresh_button")) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar procesos y sensores", tint = BkCyan)
+                }
                 IconButton(onClick = onTogglePause, modifier = Modifier.testTag("monitor_pause_button")) {
                     Icon(if (state.telemetryPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, contentDescription = "Pausar telemetría", tint = c.accent)
+                }
+            }
+        }
+
+        if (state.thermalZones.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.thermalZones.take(6).forEach { z ->
+                        StatusPill("${z.zone}: ${"%.1f".format(z.tempC)}°C", BkCyan, compact = true)
+                    }
                 }
             }
         }
@@ -193,10 +213,10 @@ fun MonitorApp(
         items(state.processes, key = { it.pid }) { proc ->
             Surface(shape = RoundedCornerShape(14.dp), color = c.s1, border = BorderStroke(1.dp, c.line), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(proc.pid.toString().padEnd(4), color = c.tx3, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                    Text(proc.pid.toString().padEnd(5), color = c.tx3, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(proc.name, color = c.tx, style = MaterialTheme.typography.titleSmall)
-                        Text("CPU ${"%.1f".format(proc.cpu)}% · ${"%.0f".format(proc.memMb)} MB", color = c.tx3, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                        Text("${proc.user} · ${proc.state} · CPU ${"%.1f".format(proc.cpu)}% · ${"%.0f".format(proc.memMb)} MB", color = c.tx3, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = { onKillProcess(proc.pid) }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Finalizar ${proc.name}", tint = Color(0xFFFF6B81), modifier = Modifier.size(18.dp))

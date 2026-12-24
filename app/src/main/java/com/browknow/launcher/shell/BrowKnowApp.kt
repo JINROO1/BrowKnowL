@@ -35,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.drawToBitmap
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,6 +52,7 @@ import com.browknow.launcher.apps.ClockApp
 import com.browknow.launcher.apps.EngineApp
 import com.browknow.launcher.apps.FilesApp
 import com.browknow.launcher.apps.GalleryApp
+import com.browknow.launcher.apps.LinuxDesktopApp
 import com.browknow.launcher.apps.MessagesApp
 import com.browknow.launcher.apps.MonitorApp
 import com.browknow.launcher.apps.MusicApp
@@ -68,96 +72,128 @@ import com.browknow.launcher.layout.BkPosture
 import com.browknow.launcher.layout.LocalAdaptiveMetrics
 import com.browknow.launcher.layout.computeAdaptiveMetrics
 import com.browknow.launcher.platform.AndroidSystemBridge
+import com.browknow.launcher.platform.BiometricHelper
+import com.browknow.launcher.platform.PermissionAudit
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.state.LauncherViewModel
 import com.browknow.launcher.state.addCalcHistory
 import com.browknow.launcher.state.applyCustomWallpaperToSystem
 import com.browknow.launcher.state.cancelDistroDownload
 import com.browknow.launcher.state.capturePhoto
+import com.browknow.launcher.state.chmodRealFsNode
 import com.browknow.launcher.state.clearCustomWallpaper
-import com.browknow.launcher.state.clearTerminal
+import com.browknow.launcher.state.clearFsClipboard
+import com.browknow.launcher.state.clearTerminalSession
+import com.browknow.launcher.state.closeTerminalSession
+import com.browknow.launcher.state.completeOnboarding
+import com.browknow.launcher.state.createHomeFolder
+import com.browknow.launcher.state.createRealFileNode
 import com.browknow.launcher.state.createRealFolder
+import com.browknow.launcher.state.deleteHomeFolder
 import com.browknow.launcher.state.deleteNote
 import com.browknow.launcher.state.deletePhoto
 import com.browknow.launcher.state.deletePkgView
 import com.browknow.launcher.state.deleteRealFsNode
 import com.browknow.launcher.state.dismissElevationModal
 import com.browknow.launcher.state.downloadAndInstallDistro
-import com.browknow.launcher.state.execProotShell
-import com.browknow.launcher.state.execRealDeviceShell
+import com.browknow.launcher.state.duplicateTerminalSession
+import com.browknow.launcher.state.execTerminalInSession
+import com.browknow.launcher.state.exportDeviceAppApk
 import com.browknow.launcher.state.importRootfsFromUri
+import com.browknow.launcher.state.installCustomAptPackage
 import com.browknow.launcher.state.killProcess
 import com.browknow.launcher.state.lapStopwatch
 import com.browknow.launcher.state.launchDeviceApp
 import com.browknow.launcher.state.markThreadRead
 import com.browknow.launcher.state.moveWidget
 import com.browknow.launcher.state.navigateRealFs
+import com.browknow.launcher.state.newTerminalSession
 import com.browknow.launcher.state.openDeviceAppInfo
+import com.browknow.launcher.state.openHomeFolder
+import com.browknow.launcher.state.openOnboardingWizard
+import com.browknow.launcher.state.openWebSearch
+import com.browknow.launcher.state.pasteFsClipboard
 import com.browknow.launcher.state.pickCustomWallpaper
 import com.browknow.launcher.state.refreshDistroCatalog
 import com.browknow.launcher.state.refreshPermissionsAudit
 import com.browknow.launcher.state.refreshRealDevice
+import com.browknow.launcher.state.refreshRealMonitorData
+import com.browknow.launcher.state.refreshRealPackages
 import com.browknow.launcher.state.removeInstalledRootfs
 import com.browknow.launcher.state.removePackage
+import com.browknow.launcher.state.renameHomeFolder
+import com.browknow.launcher.state.renameRealFsNode
+import com.browknow.launcher.state.renameTerminalSession
 import com.browknow.launcher.state.requestInstallPackage
 import com.browknow.launcher.state.resetStopwatch
 import com.browknow.launcher.state.resetWidgets
 import com.browknow.launcher.state.saveNote
 import com.browknow.launcher.state.savePkgView
+import com.browknow.launcher.state.saveRealScreenshotBitmap
+import com.browknow.launcher.state.saveRealTextFile
 import com.browknow.launcher.state.seekMusic
 import com.browknow.launcher.state.selectBrowserPage
+import com.browknow.launcher.state.selectTerminalSession
 import com.browknow.launcher.state.selectTrack
 import com.browknow.launcher.state.sendMessage
+import com.browknow.launcher.state.sendPtyCtrl
+import com.browknow.launcher.state.sendPtyRaw
+import com.browknow.launcher.state.setFsClipboard
+import com.browknow.launcher.state.setOnboardingStep
 import com.browknow.launcher.state.setTelemetryInterval
 import com.browknow.launcher.state.setTelemetryPaused
+import com.browknow.launcher.state.setTerminalSessionCwd
+import com.browknow.launcher.state.setTerminalSessionMode
 import com.browknow.launcher.state.setWidgetConfigOpen
 import com.browknow.launcher.state.skipTrack
+import com.browknow.launcher.state.startPtyInSession
+import com.browknow.launcher.state.stopPtyInSession
 import com.browknow.launcher.state.submitTerminalCommand
 import com.browknow.launcher.state.testProotReal
+import com.browknow.launcher.state.toggleBiometricLockedApp
+import com.browknow.launcher.state.toggleBiometricUnlock
+import com.browknow.launcher.state.toggleDeviceAppInFolder
 import com.browknow.launcher.state.toggleForegroundService
+import com.browknow.launcher.state.toggleFsShowHidden
+import com.browknow.launcher.state.toggleHideDeviceApp
+import com.browknow.launcher.state.toggleHideInternalApp
+import com.browknow.launcher.state.toggleInternalAppInFolder
 import com.browknow.launcher.state.toggleMusic
+import com.browknow.launcher.state.togglePinDeviceApp
 import com.browknow.launcher.state.toggleService
 import com.browknow.launcher.state.toggleStopwatch
 import com.browknow.launcher.state.toggleWidgetEnabled
 import com.browknow.launcher.state.toggleWidgetSpan
 import com.browknow.launcher.state.tryRealRootCheck
-import com.browknow.launcher.state.updateAllPackages
-import com.browknow.launcher.state.completeOnboarding
-import com.browknow.launcher.state.openOnboardingWizard
-import com.browknow.launcher.state.setOnboardingStep
-import com.browknow.launcher.state.chmodRealFsNode
-import com.browknow.launcher.state.clearFsClipboard
-import com.browknow.launcher.state.clearTerminalSession
-import com.browknow.launcher.state.closeTerminalSession
-import com.browknow.launcher.state.createRealFileNode
-import com.browknow.launcher.state.duplicateTerminalSession
-import com.browknow.launcher.state.execTerminalInSession
-import com.browknow.launcher.state.newTerminalSession
-import com.browknow.launcher.state.pasteFsClipboard
-import com.browknow.launcher.state.renameRealFsNode
-import com.browknow.launcher.state.renameTerminalSession
-import com.browknow.launcher.state.saveRealScreenshotBitmap
-import com.browknow.launcher.state.saveRealTextFile
-import com.browknow.launcher.state.selectTerminalSession
-import com.browknow.launcher.state.setFsClipboard
-import com.browknow.launcher.state.setTerminalSessionCwd
-import com.browknow.launcher.state.setTerminalSessionMode
-import com.browknow.launcher.state.toggleFsShowHidden
+import com.browknow.launcher.state.uninstallDeviceApp
 import com.browknow.launcher.state.unzipRealFsNode
+import com.browknow.launcher.state.updateAllPackages
 import com.browknow.launcher.state.zipRealFsNode
-import com.browknow.launcher.platform.PermissionAudit
 import com.browknow.launcher.studio.StudioControlPanel
 import com.browknow.launcher.ui.theme.BrowKnowTheme
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.drawToBitmap
 
 @Composable
 fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val accent = accentColorFor(state.config.accent)
     val ctx = LocalContext.current
+    val activity = ctx as? FragmentActivity
     val rootView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun openWithBiometricCheck(app: AppId) {
+        if (app in state.biometricLockedApps && BiometricHelper.isAvailable(ctx)) {
+            BiometricHelper.authenticate(
+                activity = activity,
+                title = "Desbloquear ${app.title}",
+                subtitle = "Autentícate para abrir ${app.shortTitle}",
+                onSuccess = { vm.openApp(app) },
+                onError = { msg -> vm.showToast(msg, "warn") }
+            )
+        } else {
+            vm.openApp(app)
+        }
+    }
 
     var runtimeRequestedOnStart by rememberSaveable { mutableStateOf(false) }
     var startupPermDismissed by rememberSaveable { mutableStateOf(false) }
@@ -201,7 +237,8 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     val showStartupPermOverlay = !state.onboardingVisible && runtimeFlowDone && !startupPermDismissed && hasMissingSpecialPerms
 
     BackHandler(
-        enabled = state.onboardingVisible || showStartupPermOverlay || state.activeApp != null || state.drawerOpen || state.shadeOpen ||
+        enabled = state.onboardingVisible || showStartupPermOverlay || state.openFolderId != null ||
+            state.activeApp != null || state.drawerOpen || state.shadeOpen ||
             state.recentsOpen || state.paletteOpen || state.studioOpen ||
             state.widgetConfigOpen || state.contextMenuApp != null ||
             state.elevationModalPkg != null || state.showShizukuPermDialog ||
@@ -276,16 +313,16 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                             isRail = true,
                                             unreadMessages = state.unreadMessagesCount,
                                             updatesCount = state.availableUpdatesCount,
-                                            onOpenApp = vm::openApp,
+                                            onOpenApp = ::openWithBiometricCheck,
                                             onOpenDrawer = { vm.setDrawerOpen(true) }
                                         )
                                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                            WorkspaceContent(state, vm)
+                                            WorkspaceContent(state, vm, ::openWithBiometricCheck)
                                         }
                                     }
                                 } else {
                                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        WorkspaceContent(state, vm)
+                                        WorkspaceContent(state, vm, ::openWithBiometricCheck)
                                     }
                                     if (state.activeApp == null) {
                                         AdaptiveDock(
@@ -293,7 +330,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                             isRail = false,
                                             unreadMessages = state.unreadMessagesCount,
                                             updatesCount = state.availableUpdatesCount,
-                                            onOpenApp = vm::openApp,
+                                            onOpenApp = ::openWithBiometricCheck,
                                             onOpenDrawer = { vm.setDrawerOpen(true) }
                                         )
                                     }
@@ -310,10 +347,15 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                             AnimatedVisibility(visible = state.drawerOpen, enter = fadeIn(), exit = fadeOut()) {
                                 AppDrawerOverlay(
                                     state = state,
-                                    onOpenApp = vm::openApp,
+                                    onOpenApp = ::openWithBiometricCheck,
                                     onLongPressApp = vm::setContextMenuApp,
                                     onLaunchDeviceApp = vm::launchDeviceApp,
                                     onOpenDeviceAppInfo = vm::openDeviceAppInfo,
+                                    onTogglePinDeviceApp = vm::togglePinDeviceApp,
+                                    onToggleHideDeviceApp = vm::toggleHideDeviceApp,
+                                    onExportDeviceApk = vm::exportDeviceAppApk,
+                                    onUninstallDeviceApp = vm::uninstallDeviceApp,
+                                    onToggleDeviceInFolder = vm::toggleDeviceAppInFolder,
                                     onClose = { vm.setDrawerOpen(false) }
                                 )
                             }
@@ -351,7 +393,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                             vm.showToast("No se pudo capturar la pantalla", "err")
                                         }
                                     },
-                                    onOpenEngine = { vm.openApp(AppId.ENGINE) },
+                                    onOpenEngine = { openWithBiometricCheck(AppId.ENGINE) },
                                     onDismissNotif = vm::dismissNotification,
                                     onClearNotifs = vm::clearNotifications
                                 )
@@ -359,7 +401,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                             AnimatedVisibility(visible = state.recentsOpen, enter = fadeIn(), exit = fadeOut()) {
                                 RecentsOverlay(
                                     state = state,
-                                    onOpenApp = vm::openApp,
+                                    onOpenApp = ::openWithBiometricCheck,
                                     onSplitApp = vm::setSplitApp,
                                     onLaunchDeviceApp = vm::launchDeviceApp,
                                     onClose = { vm.setRecentsOpen(false) }
@@ -368,7 +410,25 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                             AnimatedVisibility(visible = state.paletteOpen, enter = fadeIn(), exit = fadeOut()) {
                                 CommandPaletteOverlay(
                                     state = state,
-                                    onOpenApp = vm::openApp,
+                                    onOpenApp = ::openWithBiometricCheck,
+                                    onLaunchDeviceApp = { pkg ->
+                                        vm.setPaletteOpen(false)
+                                        vm.launchDeviceApp(pkg)
+                                    },
+                                    onOpenFileInFiles = { dir ->
+                                        vm.setPaletteOpen(false)
+                                        vm.navigateRealFs(dir)
+                                        openWithBiometricCheck(AppId.FILES)
+                                    },
+                                    onRunTerminalCommand = { cmd ->
+                                        vm.setPaletteOpen(false)
+                                        openWithBiometricCheck(AppId.TERMINAL)
+                                        vm.submitTerminalCommand(cmd)
+                                    },
+                                    onWebSearch = { q ->
+                                        vm.setPaletteOpen(false)
+                                        vm.openWebSearch(q)
+                                    },
                                     onRunAction = { id ->
                                         vm.setPaletteOpen(false)
                                         when (id) {
@@ -376,8 +436,8 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                             "engine_proot" -> vm.migrateEngine(Engine.PROOT)
                                             "shizuku_adb" -> vm.shizukuStart(ShizukuMode.ADB)
                                             "request_root" -> vm.requestRootDialog()
-                                            "run_probes" -> { vm.setEngineTab(3); vm.openApp(AppId.ENGINE); vm.runAllProbes() }
-                                            "open_compat" -> { vm.setSettingsTab(3); vm.openApp(AppId.SETTINGS) }
+                                            "run_probes" -> { vm.setEngineTab(3); openWithBiometricCheck(AppId.ENGINE); vm.runAllProbes() }
+                                            "open_compat" -> { vm.setSettingsTab(3); openWithBiometricCheck(AppId.SETTINGS) }
                                             "open_studio" -> vm.setStudioOpen(true)
                                             "lock" -> vm.setLocked(true)
                                         }
@@ -398,7 +458,19 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                 )
                             }
                             AnimatedVisibility(visible = state.locked, enter = fadeIn(), exit = fadeOut()) {
-                                LockScreenOverlay(state = state, onUnlock = { vm.setLocked(false) })
+                                LockScreenOverlay(
+                                    state = state,
+                                    onUnlock = { vm.setLocked(false) },
+                                    onBiometricUnlock = {
+                                        BiometricHelper.authenticate(
+                                            activity = activity,
+                                            title = "Desbloquear BrowKnow",
+                                            subtitle = "Usa biometría o PIN del dispositivo",
+                                            onSuccess = { vm.setLocked(false) },
+                                            onError = { msg -> vm.showToast(msg, "warn") }
+                                        )
+                                    }
+                                )
                             }
 
                             ElevationDialogs(
@@ -412,9 +484,15 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                 onResolveRoot = vm::resolveRootDialog,
                                 onDismissExport = vm::dismissExportPreview,
                                 onDismissContext = { vm.setContextMenuApp(null) },
-                                onContextOpen = vm::openApp,
+                                onContextOpen = ::openWithBiometricCheck,
                                 onContextSplit = vm::setSplitApp,
-                                onContextPin = vm::togglePinToDock
+                                onContextPin = vm::togglePinToDock,
+                                onContextHide = vm::toggleHideInternalApp,
+                                onContextAddToFolder = vm::toggleInternalAppInFolder,
+                                onContextCreateFolderWithApp = { name, app ->
+                                    vm.setContextMenuApp(null)
+                                    vm.createHomeFolder(name, listOf(app))
+                                }
                             )
 
                             AnimatedVisibility(visible = showStartupPermOverlay, enter = fadeIn(), exit = fadeOut()) {
@@ -490,7 +568,11 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
 }
 
 @Composable
-private fun WorkspaceContent(state: LauncherUiState, vm: LauncherViewModel) {
+private fun WorkspaceContent(
+    state: LauncherUiState,
+    vm: LauncherViewModel,
+    onOpenProtectedApp: (AppId) -> Unit
+) {
     val m = LocalAdaptiveMetrics.current
     val density = LocalDensity.current
     val primary = state.activeApp
@@ -499,7 +581,7 @@ private fun WorkspaceContent(state: LauncherUiState, vm: LauncherViewModel) {
     when {
         primary == null -> HomeSurface(
             state = state,
-            onOpenApp = vm::openApp,
+            onOpenApp = onOpenProtectedApp,
             onLongPressApp = vm::setContextMenuApp,
             onOpenDrawer = { vm.setDrawerOpen(true) },
             onOpenShade = { vm.setShadeOpen(true) },
@@ -507,10 +589,18 @@ private fun WorkspaceContent(state: LauncherUiState, vm: LauncherViewModel) {
             onToggleEngineRunning = { vm.toggleEngineRunning(!state.engineRunning) },
             onToggleRadio = vm::togglePhoneControl,
             onOpenWidgetConfig = { vm.setWidgetConfigOpen(true) },
-            onOpenWallpaperSettings = { vm.setSettingsTab(1); vm.openApp(AppId.SETTINGS) },
-            onOpenPermissions = { vm.setSettingsTab(2); vm.openApp(AppId.SETTINGS) },
+            onOpenWallpaperSettings = { vm.setSettingsTab(1); onOpenProtectedApp(AppId.SETTINGS) },
+            onOpenPermissions = { vm.setSettingsTab(2); onOpenProtectedApp(AppId.SETTINGS) },
             onOpenStudio = { vm.setStudioOpen(true) },
-            onLock = { vm.setLocked(true) }
+            onLock = { vm.setLocked(true) },
+            onLaunchDeviceApp = vm::launchDeviceApp,
+            onUnpinDeviceApp = vm::togglePinDeviceApp,
+            onOpenFolder = vm::openHomeFolder,
+            onCreateFolder = { vm.createHomeFolder(it) },
+            onRenameFolder = vm::renameHomeFolder,
+            onDeleteFolder = vm::deleteHomeFolder,
+            onToggleInternalInFolder = vm::toggleInternalAppInFolder,
+            onToggleDeviceInFolder = vm::toggleDeviceAppInFolder
         )
         secondary != null -> {
             val isVertical = m.posture == BkPosture.PORTRAIT
@@ -593,9 +683,28 @@ private fun RenderAppWindow(
                 onSetSessionMode = { sid, mode -> vm.setTerminalSessionMode(sid, mode) },
                 onDuplicateSession = { sid -> vm.duplicateTerminalSession(sid) },
                 onCloseSession = { sid -> vm.closeTerminalSession(sid) },
-                onSetSessionCwd = { sid, cwd -> vm.setTerminalSessionCwd(sid, cwd) }
+                onSetSessionCwd = { sid, cwd -> vm.setTerminalSessionCwd(sid, cwd) },
+                onStartPty = vm::startPtyInSession,
+                onStopPty = vm::stopPtyInSession,
+                onSendPtyCtrl = vm::sendPtyCtrl,
+                onSendPtyRaw = vm::sendPtyRaw
             )
-            AppId.PACKAGES -> PackagesApp(state, vm::requestInstallPackage, vm::removePackage, vm::updateAllPackages, vm::savePkgView, vm::deletePkgView)
+            AppId.DESKTOP -> LinuxDesktopApp(
+                state = state,
+                onOpenSession = { vm.openApp(AppId.SESSION) },
+                onToast = { m, k -> vm.showToast(m, k) }
+            )
+            AppId.PACKAGES -> PackagesApp(
+                state = state,
+                onInstall = vm::requestInstallPackage,
+                onRemove = vm::removePackage,
+                onUpdateAll = vm::updateAllPackages,
+                onSaveView = vm::savePkgView,
+                onDeleteView = vm::deletePkgView,
+                onInstallCustom = vm::installCustomAptPackage,
+                onRefreshApt = vm::refreshRealPackages,
+                onOpenSession = { vm.openApp(AppId.SESSION) }
+            )
             AppId.FILES -> FilesApp(
                 state = state,
                 onNavigate = vm::navigateRealFs,
@@ -617,7 +726,14 @@ private fun RenderAppWindow(
                     vm.openApp(AppId.TERMINAL)
                 }
             )
-            AppId.MONITOR -> MonitorApp(state, { vm.setTelemetryPaused(!state.telemetryPaused) }, vm::setTelemetryInterval, vm::killProcess, vm::toggleService)
+            AppId.MONITOR -> MonitorApp(
+                state = state,
+                onTogglePause = { vm.setTelemetryPaused(!state.telemetryPaused) },
+                onSetInterval = vm::setTelemetryInterval,
+                onKillProcess = vm::killProcess,
+                onToggleService = vm::toggleService,
+                onRefreshMonitor = { vm.refreshRealMonitorData(silent = false) }
+            )
             AppId.SESSION -> SessionApp(
                 state = state,
                 onToggleRunning = vm::toggleEngineRunning,
@@ -654,7 +770,9 @@ private fun RenderAppWindow(
                 onExportCompliance = vm::exportComplianceReport,
                 onResetAll = vm::resetAll,
                 onOpenOnboarding = vm::openOnboardingWizard,
-                onSystemUiFeedback = { msg, ok -> vm.showToast(msg, if (ok) "ok" else "warn") }
+                onSystemUiFeedback = { msg, ok -> vm.showToast(msg, if (ok) "ok" else "warn") },
+                onToggleBiometricUnlock = vm::toggleBiometricUnlock,
+                onToggleBiometricLockedApp = vm::toggleBiometricLockedApp
             )
             AppId.SHIZUKU -> ShizukuApp(
                 state = state,

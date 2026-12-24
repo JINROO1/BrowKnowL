@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import com.browknow.launcher.bridge.TerminalEngine
 import com.browknow.launcher.bridge.TerminalSessionMode
 import com.browknow.launcher.bridge.shortTerminalPath
+import com.browknow.launcher.platform.AnsiTerminalParser
+import com.browknow.launcher.platform.BrowKnowNative
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAmber
 import com.browknow.launcher.ui.theme.BkAndroid
@@ -88,7 +90,11 @@ fun TerminalApp(
     onSetSessionMode: (String, TerminalSessionMode) -> Unit,
     onDuplicateSession: (String) -> Unit,
     onCloseSession: (String) -> Unit,
-    onSetSessionCwd: (String, String) -> Unit
+    onSetSessionCwd: (String, String) -> Unit,
+    onStartPty: (String) -> Unit = {},
+    onStopPty: (String) -> Unit = {},
+    onSendPtyCtrl: (String, Char) -> Unit = { _, _ -> },
+    onSendPtyRaw: (String, String) -> Unit = { _, _ -> }
 ) {
     val c = LocalBrowKnowColors.current
     val ctx = LocalContext.current
@@ -119,7 +125,7 @@ fun TerminalApp(
             .background(Color(0xFF050A0E))
             .imePadding()
     ) {
-        // Multi-session tab bar
+        // Multi-session tab bar + PTY live toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -158,7 +164,7 @@ fun TerminalApp(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (s.running) BkAmber else dotColor)
+                                    .background(if (s.ptyAlive) BkAndroid else if (s.running) BkAmber else dotColor)
                             )
                             Text(
                                 text = s.title,
@@ -181,6 +187,28 @@ fun TerminalApp(
                             }
                         }
                     }
+                }
+            }
+
+            if (BrowKnowNative.isLoaded()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (session.ptyAlive) BkAndroid.copy(alpha = 0.22f) else c.s2,
+                    border = BorderStroke(1.dp, if (session.ptyAlive) BkAndroid else c.line),
+                    modifier = Modifier
+                        .clickable {
+                            if (session.ptyAlive) onStopPty(session.id) else onStartPty(session.id)
+                        }
+                        .testTag("terminal_pty_toggle")
+                ) {
+                    Text(
+                        text = if (session.ptyAlive) "PTY ON" else "PTY",
+                        color = if (session.ptyAlive) BkAndroid else c.tx3,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                    )
                 }
             }
 
@@ -215,6 +243,13 @@ fun TerminalApp(
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Opciones de sesión", tint = c.tx2)
                 }
                 DropdownMenu(expanded = showSessionMenu, onDismissRequest = { showSessionMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (session.ptyAlive) "Detener PTY vivo" else "Iniciar PTY interactivo") },
+                        onClick = {
+                            showSessionMenu = false
+                            if (session.ptyAlive) onStopPty(session.id) else onStartPty(session.id)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Renombrar sesión") },
                         onClick = {
@@ -252,7 +287,7 @@ fun TerminalApp(
                         onClick = {
                             showSessionMenu = false
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val text = session.lines.joinToString("\n") { it.text }
+                            val text = session.lines.joinToString("\n") { AnsiTerminalParser.stripAnsi(it.text) }
                             cm.setPrimaryClip(ClipData.newPlainText("terminal_output", text))
                         }
                     )
@@ -268,7 +303,7 @@ fun TerminalApp(
             }
         }
 
-        // Output buffer (selectable!)
+        // ANSI-colored selectable output buffer
         SelectionContainer(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -277,7 +312,7 @@ fun TerminalApp(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(session.lines, key = { it.id }) { line ->
-                    val color = when (line.kind) {
+                    val defaultColor = when (line.kind) {
                         "prompt" -> promptColor
                         "info" -> BkCyan
                         "ok" -> BkAndroid
@@ -285,9 +320,11 @@ fun TerminalApp(
                         "err" -> BkRed
                         else -> Color(0xFFD5E6E3)
                     }
+                    val rendered = remember(line.text, defaultColor) {
+                        AnsiTerminalParser.parseToAnnotatedString(line.text, defaultColor)
+                    }
                     Text(
-                        text = line.text,
-                        color = color,
+                        text = rendered,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
@@ -340,7 +377,7 @@ fun TerminalApp(
             }
         }
 
-        // Extra keys bar
+        // Extra keys bar with real PTY Ctrl+C, Ctrl+D, Ctrl+Z, ESC, TAB
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -348,16 +385,27 @@ fun TerminalApp(
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            TermKey("TAB") { input = TerminalEngine.autocomplete(input, state) }
+            TermKey("Ctrl+C", tint = BkRed) { onSendPtyCtrl(session.id, 'C') }
+            TermKey("Ctrl+D", tint = BkAmber) { onSendPtyCtrl(session.id, 'D') }
+            TermKey("Ctrl+Z", tint = BkAmber) { onSendPtyCtrl(session.id, 'Z') }
+            TermKey("ESC") { onSendPtyRaw(session.id, "\u001B") }
+            TermKey("TAB") {
+                if (session.ptyAlive) onSendPtyRaw(session.id, "\t")
+                else input = TerminalEngine.autocomplete(input, state)
+            }
             TermKey("↑") {
-                if (session.history.isNotEmpty()) {
+                if (session.ptyAlive && input.isEmpty()) {
+                    onSendPtyRaw(session.id, "\u001B[A")
+                } else if (session.history.isNotEmpty()) {
                     val next = if (histIdx < 0) session.history.lastIndex else (histIdx - 1).coerceAtLeast(0)
                     histIdx = next
                     input = session.history[next]
                 }
             }
             TermKey("↓") {
-                if (histIdx >= 0 && histIdx < session.history.lastIndex) {
+                if (session.ptyAlive && input.isEmpty()) {
+                    onSendPtyRaw(session.id, "\u001B[B")
+                } else if (histIdx >= 0 && histIdx < session.history.lastIndex) {
                     histIdx++
                     input = session.history[histIdx]
                 } else {
@@ -365,16 +413,15 @@ fun TerminalApp(
                     input = ""
                 }
             }
-            TermKey("Ctrl+L") { onClearSession(session.id) }
+            TermKey("Ctrl+L") { onSendPtyCtrl(session.id, 'L') }
             TermKey("/") { input += "/" }
             TermKey("~") { input += "~/" }
             TermKey("|") { input += " | " }
             TermKey("-") { input += "-" }
             TermKey("&&") { input += " && " }
-            TermKey(";") { input += "; " }
         }
 
-        // Compact single-line prompt input row (gives ~90% width to the command!)
+        // Compact single-line prompt input row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,12 +447,12 @@ fun TerminalApp(
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("comando ($shortPath)...", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(if (session.ptyAlive) "PTY ($shortPath)..." else "comando ($shortPath)...", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily, color = Color.White),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = {
-                    if (input.isNotBlank()) {
+                    if (input.isNotEmpty() || session.ptyAlive) {
                         onSubmitSession(session.id, input)
                         input = ""
                         histIdx = -1
@@ -418,10 +465,12 @@ fun TerminalApp(
             )
             IconButton(
                 onClick = {
-                    if (input.isNotBlank()) {
+                    if (input.isNotEmpty()) {
                         onSubmitSession(session.id, input)
                         input = ""
                         histIdx = -1
+                    } else if (session.ptyAlive) {
+                        onSendPtyRaw(session.id, "\n")
                     }
                 },
                 modifier = Modifier.testTag("terminal_send_button")
@@ -456,7 +505,7 @@ fun TerminalApp(
 }
 
 @Composable
-private fun TermKey(label: String, onClick: () -> Unit) {
+private fun TermKey(label: String, tint: Color = Color(0xFFEDF7F4), onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(7.dp),
         color = Color(0xFF162730),
@@ -464,7 +513,7 @@ private fun TermKey(label: String, onClick: () -> Unit) {
     ) {
         Text(
             text = label,
-            color = Color(0xFFEDF7F4),
+            color = tint,
             fontFamily = JetBrainsMonoFontFamily,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,

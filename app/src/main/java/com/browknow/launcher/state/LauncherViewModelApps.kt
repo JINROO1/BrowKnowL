@@ -14,65 +14,149 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// ---- Packages (APT) with privilege gating & auto-retry ----
+// ---- Packages (Real APT / dpkg inside proot rootfs) ----
 fun LauncherViewModel.requestInstallPackage(name: String) {
     val st = _uiState.value
-    val pkg = st.packages.firstOrNull { it.name == name } ?: return
+    val ctx = getApplication<android.app.Application>()
+    val pkg = st.packages.firstOrNull { it.name == name }
     val priv = st.privilege
-    val allowed = when (pkg.need) {
-        0 -> true
-        1 -> st.engine == Engine.CHROOT
-        else -> st.engine == Engine.CHROOT && priv.uid == 0
+    if (pkg != null) {
+        val allowed = when (pkg.need) {
+            0 -> true
+            1 -> st.engine == Engine.CHROOT
+            else -> st.engine == Engine.CHROOT && priv.uid == 0
+        }
+        if (!allowed) {
+            playSound("err")
+            _uiState.update { it.copy(elevationModalPkg = pkg, pendingInstallPkg = pkg.name) }
+            return
+        }
     }
-    if (!allowed) {
-        playSound("err")
-        _uiState.update { it.copy(elevationModalPkg = pkg, pendingInstallPkg = pkg.name) }
+    if (!com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx)) {
+        playSound("warn")
+        showToast("Instala primero un rootfs Linux en Sesión para usar APT.", "warn")
         return
     }
-    viewModelScope.launch {
+    if (!com.browknow.launcher.platform.AptPackageManager.isSafePkgName(name)) {
+        showToast("Nombre de paquete inválido: $name", "err")
+        return
+    }
+    if (st.aptBusy) {
+        showToast("APT ya está ejecutando otra operación.", "warn")
+        return
+    }
+
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         _uiState.update { cur ->
-            cur.copy(packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.15f) else it })
+            cur.copy(
+                aptBusy = true,
+                aptLog = (cur.aptLog + "$ apt-get install -y $name").takeLast(80),
+                packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.25f) else it }
+            )
         }
-        delay(260)
-        _uiState.update { cur ->
-            cur.copy(packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.62f) else it })
+        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+            ctx,
+            st.config.aptMirror,
+            "apt-get update && apt-get install -y ${name.trim()}"
+        ) { line ->
+            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
         }
-        delay(320)
-        _uiState.update { cur ->
-            val updated = cur.packages.map {
-                if (it.name == name) it.copy(installed = true, ver = it.newVer ?: it.ver, newVer = null, progress = null) else it
+        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            _uiState.update { cur ->
+                cur.copy(
+                    aptBusy = false,
+                    packages = refreshed,
+                    elevationModalPkg = null,
+                    pendingInstallPkg = null
+                )
             }
-            persistence.saveInstalledPackages(updated.filter { it.installed }.map { it.name }.toSet())
-            cur.copy(packages = updated, elevationModalPkg = null, pendingInstallPkg = null)
+            if (code == 0) {
+                playSound("ok")
+                showToast("APT: $name instalado", "ok")
+            } else {
+                playSound("err")
+                showToast(msg, "err")
+            }
         }
-        playSound("ok")
-        showToast("Paquete $name instalado", "ok")
     }
 }
 
-fun LauncherViewModel.removePackage(name: String) {
-    val prev = _uiState.value.packages.firstOrNull { it.name == name } ?: return
-    _uiState.update { cur ->
-        val updated = cur.packages.map { if (it.name == name) it.copy(installed = false, progress = null) else it }
-        persistence.saveInstalledPackages(updated.filter { it.installed }.map { it.name }.toSet())
-        cur.copy(packages = updated)
+fun LauncherViewModel.installCustomAptPackage(rawName: String) {
+    val clean = rawName.trim()
+    if (!com.browknow.launcher.platform.AptPackageManager.isSafePkgName(clean)) {
+        showToast("Nombre de paquete APT inválido.", "err")
+        return
     }
-    showToast("$name eliminado", "info", "Deshacer") {
+    requestInstallPackage(clean)
+}
+
+fun LauncherViewModel.removePackage(name: String) {
+    val st = _uiState.value
+    val ctx = getApplication<android.app.Application>()
+    if (!com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx)) {
+        showToast("Rootfs no instalado.", "warn")
+        return
+    }
+    if (!com.browknow.launcher.platform.AptPackageManager.isSafePkgName(name)) return
+    if (st.aptBusy) {
+        showToast("Espera a que termine la operación APT actual.", "warn")
+        return
+    }
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
         _uiState.update { cur ->
-            val restored = cur.packages.map { if (it.name == name) prev else it }
-            persistence.saveInstalledPackages(restored.filter { it.installed }.map { it.name }.toSet())
-            cur.copy(packages = restored)
+            cur.copy(
+                aptBusy = true,
+                aptLog = (cur.aptLog + "$ apt-get remove -y $name").takeLast(80),
+                packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.4f) else it }
+            )
+        }
+        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+            ctx,
+            st.config.aptMirror,
+            "apt-get remove -y ${name.trim()}"
+        ) { line ->
+            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+        }
+        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            _uiState.update { cur -> cur.copy(aptBusy = false, packages = refreshed) }
+            showToast(if (code == 0) "$name desinstalado" else msg, if (code == 0) "info" else "err")
         }
     }
 }
 
 fun LauncherViewModel.updateAllPackages() {
-    val targets = _uiState.value.packages.filter { it.installed && it.newVer != null }
-    if (targets.isEmpty()) {
-        showToast("Todos los paquetes están al día", "ok")
+    val st = _uiState.value
+    val ctx = getApplication<android.app.Application>()
+    if (!com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx)) {
+        showToast("Instala primero un rootfs Linux en Sesión.", "warn")
         return
     }
-    targets.forEach { requestInstallPackage(it.name) }
+    if (st.aptBusy) return
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        _uiState.update { cur ->
+            cur.copy(aptBusy = true, aptLog = (cur.aptLog + "$ apt-get update && apt-get upgrade -y").takeLast(80))
+        }
+        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+            ctx,
+            st.config.aptMirror,
+            "apt-get update && apt-get upgrade -y"
+        ) { line ->
+            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+        }
+        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            _uiState.update { cur -> cur.copy(aptBusy = false, packages = refreshed) }
+            if (code == 0) {
+                playSound("ok")
+                showToast("Sistema Debian actualizado", "ok")
+            } else {
+                playSound("err")
+                showToast(msg, "err")
+            }
+        }
+    }
 }
 
 fun LauncherViewModel.dismissElevationModal() {
@@ -138,23 +222,37 @@ fun LauncherViewModel.deleteFsNode(path: String) {
     }
 }
 
-// ---- Processes & Services ----
+// ---- Processes & Services (Real OS + Rootfs) ----
 fun LauncherViewModel.killProcess(pid: Int) {
-    val proc = _uiState.value.processes.firstOrNull { it.pid == pid } ?: return
-    _uiState.update { it.copy(processes = it.processes.filterNot { p -> p.pid == pid }) }
-    showToast("Proceso ${proc.name} ($pid) finalizado", "info", "Deshacer") {
-        _uiState.update { it.copy(processes = (it.processes + proc).sortedBy { p -> p.pid }) }
+    val ctx = getApplication<android.app.Application>()
+    val st = _uiState.value
+    val useRoot = st.caps.rootPresent && st.caps.rootGranted
+    val useShizuku = st.caps.shizukuRunning && st.caps.shizukuBound
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val (ok, msg) = com.browknow.launcher.platform.RealMonitorBridge.killProcess(ctx, pid, useRoot, useShizuku)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            showToast(msg, if (ok) "ok" else "warn")
+            if (ok) refreshRealMonitorData(silent = true)
+        }
     }
 }
 
 fun LauncherViewModel.toggleService(id: String, on: Boolean) {
-    _uiState.update { st ->
-        st.copy(
-            services = st.services.map { if (it.id == id) it.copy(running = on) else it },
-            fsNodes = appendEngineLog(st.fsNodes, "servicio $id → ${if (on) "active" else "stopped"}")
-        )
+    val ctx = getApplication<android.app.Application>()
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val (ok, msg) = com.browknow.launcher.platform.RealMonitorBridge.toggleContainerService(ctx, id, on)
+        val svcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            _uiState.update { st ->
+                st.copy(
+                    services = svcs,
+                    fsNodes = appendEngineLog(st.fsNodes, "servicio $id → ${if (on) "active" else "stopped"}")
+                )
+            }
+            playSound(if (ok) "tap" else "err")
+            showToast(msg, if (ok) "ok" else "warn")
+        }
     }
-    playSound("tap")
 }
 
 fun LauncherViewModel.setTelemetryPaused(paused: Boolean) { _uiState.update { it.copy(telemetryPaused = paused) } }

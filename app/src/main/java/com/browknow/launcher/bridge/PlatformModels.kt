@@ -137,20 +137,21 @@ enum class AppId(
     val description: String
 ) {
     ENGINE("Motor y privilegios", "Motor", AppWorld.SYSTEM, "proot/chroot, Shizuku, root, matriz y sondas"),
-    TERMINAL("Terminal", "Terminal", AppWorld.LINUX, "Consola Debian arm64 con comandos reales del puente"),
-    PACKAGES("Paquetes", "APT", AppWorld.LINUX, "Gestor Debian con gating por privilegio y lotes"),
-    FILES("Archivos", "Archivos", AppWorld.LINUX, "Explorador rootfs + /sdcard y visor con resaltado"),
-    MONITOR("Monitor", "Monitor", AppWorld.LINUX, "Gráficas CPU, RAM, red, procesos y servicios"),
+    TERMINAL("Terminal", "Terminal", AppWorld.LINUX, "Consola PTY nativa con sesiones reales y colores ANSI"),
+    DESKTOP("Escritorio Linux", "X11/VNC", AppWorld.LINUX, "Cliente VNC integrado y entorno gráfico X11/XFCE"),
+    PACKAGES("Paquetes", "APT", AppWorld.LINUX, "Gestor Debian APT/dpkg real sobre el rootfs"),
+    FILES("Archivos", "Archivos", AppWorld.LINUX, "Explorador completo del almacenamiento y rootfs"),
+    MONITOR("Monitor", "Monitor", AppWorld.LINUX, "Gráficas CPU, RAM, red, procesos y servicios reales"),
     SESSION("Sesión Debian", "Sesión", AppWorld.LINUX, "Control del contenedor, rootfs y réplica APT"),
-    SETTINGS("Ajustes", "Ajustes", AppWorld.SYSTEM, "Pantalla, radios, aspecto y Compatibilidad 14–16"),
-    SHIZUKU("Shizuku", "Shizuku", AppWorld.SYSTEM, "Ciclo ADB/root, permisos y apps vinculadas"),
+    SETTINGS("Ajustes", "Ajustes", AppWorld.SYSTEM, "Pantalla, radios, SystemUI, bloqueos y Compatibilidad"),
+    SHIZUKU("Shizuku", "Shizuku", AppWorld.SYSTEM, "SDK Shizuku real, permisos binder y privilegios"),
     CALC("Calculadora", "Calc", AppWorld.ANDROID, "Calculadora rápida con historial"),
-    NOTES("Notas", "Notas", AppWorld.ANDROID, "Notas con autoguardado y deshacer"),
-    CAMERA("Cámara", "Cámara", AppWorld.ANDROID, "Visor simulado, flash, rejilla y disparo"),
-    GALLERY("Galería", "Galería", AppWorld.ANDROID, "Escenas y capturas guardadas"),
-    MUSIC("Música", "Música", AppWorld.ANDROID, "Cola, progreso real y control de pista"),
-    MESSAGES("Mensajes", "Mensajes", AppWorld.ANDROID, "Hilos con respuesta automática"),
-    BROWSER("Navegador", "Web", AppWorld.ANDROID, "3 páginas locales sembradas"),
+    NOTES("Notas", "Notas", AppWorld.ANDROID, "Notas con autoguardado en Documents/BrowKnow"),
+    CAMERA("Cámara", "Cámara", AppWorld.ANDROID, "CameraX en vivo: foto HD en DCIM y video en Movies"),
+    GALLERY("Galería", "Galería", AppWorld.ANDROID, "Fotos, capturas y reproductor Media3 integrado"),
+    MUSIC("Música", "Música", AppWorld.ANDROID, "Reproductor de audio real del dispositivo"),
+    MESSAGES("Mensajes", "Mensajes", AppWorld.ANDROID, "Hilos y notas rápidas de sesión"),
+    BROWSER("Navegador", "Web", AppWorld.ANDROID, "Documentación local y acceso web"),
     CLOCK("Reloj", "Reloj", AppWorld.ANDROID, "Hora viva y cronómetro con vueltas")
 }
 
@@ -394,3 +395,12 @@ data class SavedPkgView(
     val filter: String,
     val needFilter: Int // -1 all, 0, 1, 2
 )
+
+@Immutable
+data class HomeFolder(
+    val id: String,
+    val name: String,
+    val internalApps: List<AppId> = emptyList(),
+    val deviceApps: List<String> = emptyList()
+)
+

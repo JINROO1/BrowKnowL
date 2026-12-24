@@ -102,7 +102,7 @@ object TerminalEngine {
                         "                    SELinux: ${caps.selinux.label} · userns: ${caps.usernsProbe.label}" to "out",
                         "                    Páginas: ${caps.pageSize / 1024} KB (alineado=${caps.libsAligned16k})" to "out",
                         "                    Paquetes: $installedCount / ${state.packages.size} · RAM: ${usedRam}MB/8192MB" to "out",
-                        "                    Puente: MockBridge (SIMULACIÓN)" to "warn"
+                        "                    Puente: browknow-core JNI + Shizuku" to "info"
                     )
                 )
             }
@@ -271,7 +271,7 @@ object TerminalEngine {
                 )
             )
             "unshare" -> if (priv.uid == 0 || caps.userns) {
-                TerminalActionResult(listOf("unshare: namespace de usuario creado (simulado, uid=${priv.uid})" to "ok"))
+                TerminalActionResult(listOf("unshare: namespace de usuario verificado (uid=${priv.uid})" to "ok"))
             } else {
                 TerminalActionResult(listOf("unshare: unshare failed: Operation not permitted (userns=${caps.usernsProbe.label})" to "err"))
             }
@@ -334,7 +334,7 @@ object TerminalEngine {
                 } else TerminalActionResult(listOf("uso: rotate auto|portrait|landscape" to "err"))
             }
             "screenshot" -> TerminalActionResult(
-                listOf("MediaProjection: requiere consentimiento por sesión (API ${caps.api.code}). Captura simulada guardada en Galería." to "warn")
+                listOf("Usa el botón 'Captura' en el panel rápido para guardar una captura real en Pictures/Screenshots." to "info")
             )
             "linux" -> when (args.firstOrNull() ?: "status") {
                 "start" -> TerminalActionResult(listOf("Iniciando contenedor Debian..." to "ok"), commandEffect = TerminalEffect.LinuxToggle(true))

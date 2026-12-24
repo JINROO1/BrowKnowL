@@ -16,6 +16,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +50,10 @@ fun ElevationDialogs(
     onDismissContext: () -> Unit,
     onContextOpen: (AppId) -> Unit,
     onContextSplit: (AppId) -> Unit,
-    onContextPin: (AppId) -> Unit
+    onContextPin: (AppId) -> Unit,
+    onContextHide: (AppId) -> Unit = {},
+    onContextAddToFolder: (String, AppId) -> Unit = { _, _ -> },
+    onContextCreateFolderWithApp: (String, AppId) -> Unit = { _, _ -> }
 ) {
     val c = LocalBrowKnowColors.current
     val priv = state.privilege
@@ -103,7 +110,7 @@ fun ElevationDialogs(
         )
     }
 
-    // Android-style Shizuku Permission Dialog (§10)
+    // Real Shizuku Permission Helper Dialog
     if (state.showShizukuPermDialog) {
         AlertDialog(
             onDismissRequest = { onResolveShizukuPerm(false) },
@@ -115,7 +122,7 @@ fun ElevationDialogs(
                     Text("Paquete: com.browknow.launcher", color = c.tx, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelMedium)
                     Text("Modo: ${state.caps.shizukuMode.label} · API ${state.caps.shizukuApi}", color = c.tx2, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        "Uso previsto: control de radios y elevación de sesión Debian. Nota: el modo ADB muere al reiniciar; en sideload puede requerir 'permitir ajustes restringidos'.",
+                        "Se abrirá la solicitud nativa de Shizuku para habilitar control de radios, procesos del dispositivo y elevación.",
                         color = c.tx3,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -126,26 +133,26 @@ fun ElevationDialogs(
                     onClick = { onResolveShizukuPerm(true) },
                     colors = ButtonDefaults.buttonColors(containerColor = BkShizuku),
                     modifier = Modifier.testTag("shizuku_allow_button")
-                ) { Text("Permitir siempre") }
+                ) { Text("Solicitar permiso") }
             },
             dismissButton = {
-                TextButton(onClick = { onResolveShizukuPerm(false) }) { Text("Denegar") }
+                TextButton(onClick = { onResolveShizukuPerm(false) }) { Text("Cancelar") }
             }
         )
     }
 
-    // Magisk-style Root Request Dialog (§10)
+    // Magisk/KernelSU Root Confirmation Dialog
     if (state.showRootDialog) {
         AlertDialog(
             onDismissRequest = { onResolveRoot(false) },
             containerColor = c.s1,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Solicitud de superusuario (su)", color = c.tx) },
+            title = { Text("Acceso de superusuario (su)", color = c.tx) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusPill("Riesgo medio · uid 0 (SIMULADO)", BkAmber, compact = true)
-                    Text("BrowKnow Launcher solicita acceso root para habilitar chroot real, bind mounts, cgroups v2, docker.io y ufw.", color = c.tx2, style = MaterialTheme.typography.bodySmall)
-                    Text("Podrás revocarlo en cualquier momento desde Motor y privilegios o el Estudio.", color = c.tx3, style = MaterialTheme.typography.bodySmall)
+                    StatusPill("Privilegio real · uid 0", BkAmber, compact = true)
+                    Text("BrowKnow Launcher utilizará su para chroot real, bind mounts, SystemUI, procesos y comandos privilegiados.", color = c.tx2, style = MaterialTheme.typography.bodySmall)
+                    Text("Podrás revocarlo en cualquier momento desde Motor y privilegios o Ajustes.", color = c.tx3, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -186,6 +193,9 @@ fun ElevationDialogs(
     // Long-press app context menu
     state.contextMenuApp?.let { app ->
         val pinned = app in state.dockApps
+        val hidden = app in state.hiddenInternalApps
+        var showFolderPicker by remember(app) { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = onDismissContext,
             containerColor = c.s1,
@@ -198,6 +208,36 @@ fun ElevationDialogs(
                     OutlinedButton(onClick = { onContextSplit(app) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir en pantalla dividida") }
                     OutlinedButton(onClick = { onContextPin(app) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (pinned) "Quitar del dock" else "Anclar al dock")
+                    }
+                    if (state.folders.isEmpty()) {
+                        OutlinedButton(
+                            onClick = { onContextCreateFolderWithApp("General", app) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Crear carpeta con esta app") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showFolderPicker = !showFolderPicker },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Añadir / quitar de carpeta") }
+                        if (showFolderPicker) {
+                            state.folders.forEach { folder ->
+                                val inFolder = app in folder.internalApps
+                                TextButton(
+                                    onClick = { onContextAddToFolder(folder.id, app) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (inFolder) "✓ Quitar de '${folder.name}'" else "+ Añadir a '${folder.name}'")
+                                }
+                            }
+                        }
+                    }
+                    if (app != AppId.SETTINGS) {
+                        OutlinedButton(
+                            onClick = { onContextHide(app) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (hidden) "Mostrar en Inicio" else "Ocultar del Inicio")
+                        }
                     }
                 }
             },

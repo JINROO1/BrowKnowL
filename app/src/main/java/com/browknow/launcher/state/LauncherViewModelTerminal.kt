@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun LauncherViewModel.updateSession(
+internal fun LauncherViewModel.updateSession(
     sessionId: String,
     transform: (TerminalSession) -> TerminalSession
 ) {
@@ -27,6 +27,135 @@ private fun LauncherViewModel.updateSession(
             terminalHistory = active.history,
             terminalCwd = active.cwd
         )
+    }
+}
+
+private fun LauncherViewModel.appendPtyChunk(sessionId: String, rawChunk: String) {
+    val clean = rawChunk.replace("\r\n", "\n")
+    updateSession(sessionId) { s ->
+        val mutable = s.lines.toMutableList()
+        if (mutable.isEmpty()) {
+            mutable += TerminalLine(genId(), "", "out")
+        }
+        val buf = StringBuilder(mutable.last().text)
+        var currentKind = mutable.last().kind
+        if (currentKind == "prompt") {
+            mutable += TerminalLine(genId(), "", "out")
+            buf.clear()
+        }
+        for (ch in clean) {
+            when (ch) {
+                '\n' -> {
+                    val idx = mutable.lastIndex
+                    mutable[idx] = mutable[idx].copy(text = buf.toString())
+                    mutable += TerminalLine(genId(), "", "out")
+                    buf.clear()
+                }
+                '\r' -> {
+                    buf.clear()
+                }
+                '\b' -> {
+                    if (buf.isNotEmpty()) buf.deleteCharAt(buf.length - 1)
+                }
+                else -> {
+                    if (ch >= ' ' || ch == '\t' || ch == '\u001B') {
+                        buf.append(ch)
+                    }
+                }
+            }
+        }
+        mutable[mutable.lastIndex] = mutable[mutable.lastIndex].copy(text = buf.toString())
+        s.copy(lines = mutable.takeLast(320))
+    }
+}
+
+fun LauncherViewModel.startPtyInSession(sessionId: String) {
+    val st = _uiState.value
+    val session = st.terminalSessions.firstOrNull { it.id == sessionId } ?: return
+    val ctx = getApplication<android.app.Application>()
+
+    if (session.mode == TerminalSessionMode.PROOT && st.realDevice?.rootfsInstalled != true) {
+        showToast("Instala primero un rootfs Linux en Sesión para usar PTY proot.", "warn")
+        return
+    }
+    if (session.mode == TerminalSessionMode.ROOT && !(st.caps.rootGranted && st.caps.rootPresent)) {
+        showToast("Concede acceso root primero para abrir PTY root.", "warn")
+        return
+    }
+
+    val started = ptyManager.startPty(
+        context = ctx,
+        sessionId = sessionId,
+        mode = session.mode,
+        cwd = session.cwd,
+        onChunk = { chunk -> appendPtyChunk(sessionId, chunk) },
+        onExit = { msg ->
+            updateSession(sessionId) { s ->
+                s.copy(
+                    ptyAlive = false,
+                    running = false,
+                    lines = (s.lines + TerminalLine(genId(), msg, "warn")).takeLast(320)
+                )
+            }
+        }
+    )
+
+    if (started) {
+        updateSession(sessionId) { s ->
+            s.copy(
+                ptyAlive = true,
+                running = true,
+                lines = (s.lines + TerminalLine(genId(), "PTY interactivo activo (${s.mode.label}) · Ctrl+C / ANSI listo", "ok")).takeLast(320)
+            )
+        }
+        playSound("ok")
+    } else {
+        showToast("No se pudo iniciar PTY nativo (verifica libbrowknow_core.so)", "err")
+    }
+}
+
+fun LauncherViewModel.stopPtyInSession(sessionId: String) {
+    ptyManager.stopPty(sessionId)
+    updateSession(sessionId) { s ->
+        s.copy(
+            ptyAlive = false,
+            running = false,
+            lines = (s.lines + TerminalLine(genId(), "PTY detenido", "info")).takeLast(320)
+        )
+    }
+}
+
+fun LauncherViewModel.sendPtyRaw(sessionId: String, text: String) {
+    if (!ptyManager.isRunning(sessionId)) return
+    ptyManager.writeInput(sessionId, text)
+}
+
+fun LauncherViewModel.sendPtyCtrl(sessionId: String, ctrlChar: Char) {
+    when (ctrlChar.uppercaseChar()) {
+        'C' -> {
+            if (ptyManager.isRunning(sessionId)) {
+                ptyManager.sendSignalOrControl(sessionId, 0x03.toByte(), 2) // SIGINT
+                showToast("^C enviado al PTY", "info")
+            } else {
+                updateSession(sessionId) { s ->
+                    s.copy(
+                        running = false,
+                        lines = (s.lines + TerminalLine(genId(), "^C", "warn")).takeLast(320)
+                    )
+                }
+            }
+        }
+        'D' -> {
+            if (ptyManager.isRunning(sessionId)) {
+                ptyManager.sendSignalOrControl(sessionId, 0x04.toByte(), null) // EOF
+            }
+        }
+        'Z' -> {
+            if (ptyManager.isRunning(sessionId)) {
+                ptyManager.sendSignalOrControl(sessionId, 0x1A.toByte(), 20) // SIGTSTP
+            }
+        }
+        'L' -> clearTerminalSession(sessionId)
     }
 }
 
@@ -60,7 +189,7 @@ fun LauncherViewModel.newTerminalSession(
         mode = chosenMode,
         cwd = startCwd,
         lines = listOf(TerminalLine(genId(), banner, "info")),
-        history = listOf("ls", "pwd", "id", "uname -a", "help")
+        history = listOf("ls --color=auto", "pwd", "id", "uname -a", "help")
     )
     _uiState.update { cur ->
         cur.copy(
@@ -72,6 +201,9 @@ fun LauncherViewModel.newTerminalSession(
         )
     }
     playSound("tap")
+    if (BrowKnowNative.isLoaded()) {
+        startPtyInSession(id)
+    }
 }
 
 fun LauncherViewModel.selectTerminalSession(id: String) {
@@ -93,6 +225,8 @@ fun LauncherViewModel.renameTerminalSession(id: String, newTitle: String) {
 }
 
 fun LauncherViewModel.setTerminalSessionMode(id: String, mode: TerminalSessionMode) {
+    val wasPty = ptyManager.isRunning(id)
+    if (wasPty) ptyManager.stopPty(id)
     val ctx = getApplication<android.app.Application>()
     updateSession(id) { s ->
         val nextCwd = if (mode == TerminalSessionMode.PROOT) {
@@ -103,8 +237,13 @@ fun LauncherViewModel.setTerminalSessionMode(id: String, mode: TerminalSessionMo
         s.copy(
             mode = mode,
             cwd = nextCwd,
-            lines = (s.lines + TerminalLine(genId(), "Modo cambiado a ${mode.label}", "info")).takeLast(200)
+            ptyAlive = false,
+            running = false,
+            lines = (s.lines + TerminalLine(genId(), "Modo cambiado a ${mode.label}", "info")).takeLast(320)
         )
+    }
+    if (wasPty && BrowKnowNative.isLoaded()) {
+        startPtyInSession(id)
     }
     playSound("tap")
 }
@@ -116,6 +255,7 @@ fun LauncherViewModel.duplicateTerminalSession(id: String) {
         id = newId,
         title = "${src.title}*",
         running = false,
+        ptyAlive = false,
         lines = listOf(TerminalLine(genId(), "Clonada de ${src.title} (${src.mode.label})", "info"))
     )
     _uiState.update { st ->
@@ -127,12 +267,16 @@ fun LauncherViewModel.duplicateTerminalSession(id: String) {
             terminalCwd = clone.cwd
         )
     }
+    if (BrowKnowNative.isLoaded()) {
+        startPtyInSession(newId)
+    }
 }
 
 fun LauncherViewModel.closeTerminalSession(id: String) {
+    ptyManager.stopPty(id)
     val st = _uiState.value
     if (st.terminalSessions.size <= 1) {
-        clearTerminalSession(id)
+        updateSession(id) { it.copy(lines = emptyList(), ptyAlive = false, running = false) }
         showToast("Buffer limpiado (mínimo 1 sesión activa)", "info")
         return
     }
@@ -158,57 +302,81 @@ fun LauncherViewModel.setTerminalSessionCwd(id: String, cwd: String) {
     updateSession(id) { s ->
         s.copy(
             cwd = cwd,
-            lines = (s.lines + TerminalLine(genId(), "cwd → $cwd", "info")).takeLast(200)
+            lines = (s.lines + TerminalLine(genId(), "cwd → $cwd", "info")).takeLast(320)
         )
+    }
+    if (ptyManager.isRunning(id)) {
+        val safe = "'" + cwd.replace("'", "'\"'\"'") + "'"
+        ptyManager.sendLine(id, "cd $safe")
     }
 }
 
 fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: String) {
-    val raw = rawCommand.trim()
-    if (raw.isEmpty()) return
+    val raw = rawCommand.trimEnd('\r', '\n')
+    if (raw.isBlank()) return
     val st = _uiState.value
     val session = st.terminalSessions.firstOrNull { it.id == sessionId } ?: return
     val ctx = getApplication<android.app.Application>()
+
+    // If a live POSIX PTY is active on this session, forward directly to master FD!
+    if (session.ptyAlive && ptyManager.isRunning(sessionId)) {
+        if (raw.trim() == "clear") {
+            clearTerminalSession(sessionId)
+            ptyManager.sendLine(sessionId, "clear")
+            return
+        }
+        updateSession(sessionId) { s ->
+            s.copy(history = (s.history.filterNot { it == raw.trim() } + raw.trim()).takeLast(60))
+        }
+        ptyManager.sendLine(sessionId, raw)
+        return
+    }
+
+    val clean = raw.trim()
     val rootfsPath = st.realDevice?.rootfsPath ?: BrowKnowNative.rootfsDir(ctx).absolutePath
     val prompt = formatShortPrompt(session.mode, session.cwd, rootfsPath)
 
     updateSession(sessionId) { s ->
         s.copy(
-            lines = (s.lines + TerminalLine(genId(), "$prompt$raw", "prompt")).takeLast(200),
-            history = (s.history.filterNot { it == raw } + raw).takeLast(50)
+            lines = (s.lines + TerminalLine(genId(), "$prompt$clean", "prompt")).takeLast(320),
+            history = (s.history.filterNot { it == clean } + clean).takeLast(60)
         )
     }
 
     when {
-        raw == "clear" -> {
+        clean == "clear" -> {
             clearTerminalSession(sessionId)
             return
         }
-        raw == "pwd" -> {
+        clean == "pwd" -> {
             updateSession(sessionId) { s ->
-                s.copy(lines = (s.lines + TerminalLine(genId(), s.cwd, "out")).takeLast(200))
+                s.copy(lines = (s.lines + TerminalLine(genId(), s.cwd, "out")).takeLast(320))
             }
             return
         }
-        raw == "exit" -> {
+        clean == "pty" -> {
+            startPtyInSession(sessionId)
+            return
+        }
+        clean == "exit" -> {
             if (st.terminalSessions.size > 1) closeTerminalSession(sessionId)
             else goHome()
             return
         }
-        raw == "proot --version" -> {
+        clean == "proot --version" -> {
             viewModelScope.launch(Dispatchers.IO) {
                 val (code, out) = BrowKnowNative.testProotVersion(ctx)
                 withContext(Dispatchers.Main) {
                     updateSession(sessionId) { s ->
                         val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "ok" else "err") }
-                        s.copy(lines = (s.lines + added).takeLast(200))
+                        s.copy(lines = (s.lines + added).takeLast(320))
                     }
                 }
             }
             return
         }
-        raw.startsWith("proot:") -> {
-            val inner = raw.removePrefix("proot:").trim()
+        clean.startsWith("proot:") -> {
+            val inner = clean.removePrefix("proot:").trim()
             if (inner.isEmpty()) return
             updateSession(sessionId) { it.copy(running = true) }
             viewModelScope.launch(Dispatchers.IO) {
@@ -216,14 +384,14 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
                 withContext(Dispatchers.Main) {
                     updateSession(sessionId) { s ->
                         val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
-                        s.copy(lines = (s.lines + added).takeLast(200), running = false)
+                        s.copy(lines = (s.lines + added).takeLast(320), running = false)
                     }
                 }
             }
             return
         }
-        raw == "cd" || raw.startsWith("cd ") -> {
-            val arg = if (raw == "cd") PublicMediaStore.preferredTerminalHome(ctx) else raw.removePrefix("cd ").trim().trim('"')
+        clean == "cd" || clean.startsWith("cd ") -> {
+            val arg = if (clean == "cd") PublicMediaStore.preferredTerminalHome(ctx) else clean.removePrefix("cd ").trim().trim('"')
             val expanded = when {
                 arg == "~" -> PublicMediaStore.preferredTerminalHome(ctx)
                 arg.startsWith("~/") -> PublicMediaStore.preferredTerminalHome(ctx) + arg.removePrefix("~")
@@ -236,38 +404,38 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
                 updateSession(sessionId) { it.copy(cwd = resolved) }
             } else {
                 updateSession(sessionId) { s ->
-                    s.copy(lines = (s.lines + TerminalLine(genId(), "cd: $arg: no existe", "err")).takeLast(200))
+                    s.copy(lines = (s.lines + TerminalLine(genId(), "cd: $arg: no existe", "err")).takeLast(320))
                 }
             }
             return
         }
-        raw.startsWith("!") -> {
-            runRealShellInSession(sessionId, raw.removePrefix("!").trim(), session.cwd, useRoot = false)
+        clean.startsWith("!") -> {
+            runRealShellInSession(sessionId, clean.removePrefix("!").trim(), session.cwd, useRoot = false)
             return
         }
     }
 
-    val head = raw.substringBefore(' ').lowercase()
+    val head = clean.substringBefore(' ').lowercase()
     val builtIns = setOf("help", "priv", "diag", "compat", "open", "split", "apt", "wifi", "bt", "bright", "vol", "rot", "wallpaper", "shizuku", "root", "engine", "neofetch", "linux")
     if (head in builtIns && session.mode != TerminalSessionMode.PROOT) {
-        submitTerminalCommand(raw)
+        submitTerminalCommand(clean)
         return
     }
 
     if (session.mode == TerminalSessionMode.PROOT) {
         updateSession(sessionId) { it.copy(running = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val (code, out) = BrowKnowNative.execInDebianRootfs(ctx, raw)
+            val (code, out) = BrowKnowNative.execInDebianRootfs(ctx, clean)
             withContext(Dispatchers.Main) {
                 updateSession(sessionId) { s ->
                     val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
-                    s.copy(lines = (s.lines + added).takeLast(200), running = false)
+                    s.copy(lines = (s.lines + added).takeLast(320), running = false)
                 }
             }
         }
     } else {
         val wantRoot = session.mode == TerminalSessionMode.ROOT && st.caps.rootGranted && st.caps.rootPresent
-        runRealShellInSession(sessionId, raw, session.cwd, useRoot = wantRoot)
+        runRealShellInSession(sessionId, clean, session.cwd, useRoot = wantRoot)
     }
 }
 
@@ -286,7 +454,7 @@ private fun LauncherViewModel.runRealShellInSession(
         withContext(Dispatchers.Main) {
             updateSession(sessionId) { s ->
                 val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
-                s.copy(lines = (s.lines + added).takeLast(200), running = false)
+                s.copy(lines = (s.lines + added).takeLast(320), running = false)
             }
         }
     }

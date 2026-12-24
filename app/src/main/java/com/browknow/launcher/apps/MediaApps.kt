@@ -92,132 +92,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun CameraApp(onCapture: (Int) -> Unit) {
-    val c = LocalBrowKnowColors.current
-    val ctx = LocalContext.current
-    var pendingPhoto by remember { mutableStateOf<Pair<Uri, String>?>(null) }
-    var pendingVideo by remember { mutableStateOf<Pair<Uri, String>?>(null) }
-    var lastUri by remember { mutableStateOf<Uri?>(null) }
-    var lastMime by remember { mutableStateOf("image/jpeg") }
-    var lastSavedPath by remember { mutableStateOf<String?>(null) }
-    var lastPreview by remember { mutableStateOf<ImageBitmap?>(null) }
-
-    val fullPhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val p = pendingPhoto
-        if (ok && p != null) {
-            lastUri = p.first
-            lastMime = "image/jpeg"
-            lastSavedPath = p.second
-            lastPreview = loadSafeThumb(ctx, p.first, isVideo = false, maxSize = 900)
-            onCapture(0)
-        } else if (p != null) {
-            PublicMediaStore.deleteMediaUri(ctx, p.first)
-        }
-        pendingPhoto = null
-    }
-
-    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
-        val v = pendingVideo
-        if (ok && v != null) {
-            lastUri = v.first
-            lastMime = "video/mp4"
-            lastSavedPath = v.second
-            lastPreview = loadSafeThumb(ctx, v.first, isVideo = true, maxSize = 900)
-        } else if (v != null) {
-            PublicMediaStore.deleteMediaUri(ctx, v.first)
-        }
-        pendingVideo = null
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        GlassCard(modifier = Modifier.fillMaxWidth().weight(1f), solid = true) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val bmp = lastPreview
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = "Última captura",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
-                    )
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = BkAndroid, modifier = Modifier.size(56.dp))
-                        Text("Cámara y Video real", color = c.tx, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Fotos → DCIM/BrowKnow\nVideos → Movies/BrowKnow\nCapturas → Pictures/Screenshots",
-                            color = c.tx3,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-                StatusPill(
-                    if (lastMime.startsWith("video")) "VIDEO · MOVIES" else "MEDIASTORE PÚBLICO",
-                    BkAndroid,
-                    compact = true,
-                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
-                )
-            }
-        }
-        lastSavedPath?.let { path ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "Guardado: $path",
-                    color = BkCyan,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                lastUri?.let { uri ->
-                    TextButton(onClick = { PublicMediaStore.openMediaUriWithSystem(ctx, uri, lastMime) }) {
-                        Text("Abrir")
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = {
-                    val (uri, path) = PublicMediaStore.createFullResPhotoUri(ctx)
-                    if (uri != null) {
-                        pendingPhoto = uri to path
-                        fullPhotoLauncher.launch(uri)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = BkAndroid, contentColor = BkInk),
-                modifier = Modifier.weight(1f).height(50.dp).testTag("camera_shutter_button")
-            ) {
-                Icon(Icons.Rounded.CameraAlt, contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Foto HD", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(
-                onClick = {
-                    val (uri, path) = PublicMediaStore.createVideoCaptureUri(ctx)
-                    if (uri != null) {
-                        pendingVideo = uri to path
-                        videoLauncher.launch(uri)
-                    }
-                },
-                modifier = Modifier.weight(1f).height(50.dp).testTag("camera_video_button")
-            ) {
-                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = BkAmber)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Grabar video")
-            }
-        }
-    }
+    CameraXScreen(onCapture = onCapture)
 }
 
 @Composable
@@ -354,20 +229,45 @@ fun GalleryApp(state: LauncherUiState, onDelete: (String) -> Unit) {
     }
 
     viewing?.let { item ->
-        val fullBmp = remember(item.uri) { loadSafeThumb(ctx, item.uri, item.isVideo, 1024) }
         AlertDialog(
             onDismissRequest = { viewing = null },
             containerColor = c.s1,
             title = { Text(item.name, color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (fullBmp != null) {
-                        Image(
-                            bitmap = fullBmp,
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp))
+                    if (item.isVideo) {
+                        val exoPlayer = remember(item.uri) {
+                            androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
+                                setMediaItem(androidx.media3.common.MediaItem.fromUri(item.uri))
+                                prepare()
+                                playWhenReady = true
+                            }
+                        }
+                        DisposableEffect(item.uri) {
+                            onDispose { exoPlayer.release() }
+                        }
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            factory = { context ->
+                                androidx.media3.ui.PlayerView(context).apply {
+                                    player = exoPlayer
+                                    useController = true
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
+                    } else {
+                        val fullBmp = remember(item.uri) { loadSafeThumb(ctx, item.uri, false, 1024) }
+                        if (fullBmp != null) {
+                            Image(
+                                bitmap = fullBmp,
+                                contentDescription = item.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp))
+                            )
+                        }
                     }
                     Text("${item.relativePath} · ${PublicMediaStore.formatSize(item.sizeBytes)}", color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

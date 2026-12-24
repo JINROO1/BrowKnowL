@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Inventory2
@@ -103,6 +104,7 @@ fun accentColorFor(preset: AccentPreset): Color = when (preset) {
 fun appIconVector(app: AppId): ImageVector = when (app) {
     AppId.ENGINE -> Icons.Rounded.Memory
     AppId.TERMINAL -> Icons.Rounded.Terminal
+    AppId.DESKTOP -> Icons.Rounded.DesktopWindows
     AppId.PACKAGES -> Icons.Rounded.Inventory2
     AppId.FILES -> Icons.Rounded.Folder
     AppId.MONITOR -> Icons.Rounded.DeveloperBoard
@@ -132,6 +134,7 @@ fun appWorldColor(app: AppId): Color = when (app) {
 fun appIconGradient(app: AppId): List<Color> = when (app) {
     AppId.ENGINE -> listOf(Color(0xFF4F46E5), Color(0xFF0EA5E9))
     AppId.TERMINAL -> listOf(Color(0xFF1F2937), Color(0xFFBE123C))
+    AppId.DESKTOP -> listOf(Color(0xFF9333EA), Color(0xFFE11D48))
     AppId.PACKAGES -> listOf(Color(0xFFFF2D6F), Color(0xFF9333EA))
     AppId.FILES -> listOf(Color(0xFF0284C7), Color(0xFF0F766E))
     AppId.MONITOR -> listOf(Color(0xFF0891B2), Color(0xFF3DDC84))

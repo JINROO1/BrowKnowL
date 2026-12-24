@@ -244,7 +244,107 @@ class LauncherPersistence(context: Context) {
     fun loadOnboardingCompleted(): Boolean =
         runCatching { prefs.getBoolean("bk3.onboarding_done", false) }.getOrDefault(false)
 
+    fun savePinnedDeviceApps(pkgs: List<String>) {
+        runCatching {
+            val arr = JSONArray()
+            pkgs.forEach { arr.put(it) }
+            prefs.edit().putString("bk3.pinned_device_apps", arr.toString()).apply()
+        }
+    }
+
+    fun loadPinnedDeviceApps(): List<String> = runCatching {
+        val raw = prefs.getString("bk3.pinned_device_apps", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { arr.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun saveHiddenDeviceApps(pkgs: Set<String>) {
+        runCatching {
+            val arr = JSONArray()
+            pkgs.forEach { arr.put(it) }
+            prefs.edit().putString("bk3.hidden_device_apps", arr.toString()).apply()
+        }
+    }
+
+    fun loadHiddenDeviceApps(): Set<String> = runCatching {
+        val raw = prefs.getString("bk3.hidden_device_apps", null) ?: return emptySet()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { arr.getString(it) }.toSet()
+    }.getOrDefault(emptySet())
+
+    fun saveHiddenInternalApps(apps: Set<AppId>) {
+        runCatching {
+            val arr = JSONArray()
+            apps.forEach { arr.put(it.name) }
+            prefs.edit().putString("bk3.hidden_internal_apps", arr.toString()).apply()
+        }
+    }
+
+    fun loadHiddenInternalApps(): Set<AppId> = runCatching {
+        val raw = prefs.getString("bk3.hidden_internal_apps", null) ?: return emptySet()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { runCatching { AppId.valueOf(arr.getString(it)) }.getOrNull() }.toSet()
+    }.getOrDefault(emptySet())
+
+    fun saveFolders(folders: List<com.browknow.launcher.bridge.HomeFolder>) {
+        runCatching {
+            val arr = JSONArray()
+            folders.forEach { f ->
+                arr.put(JSONObject().apply {
+                    put("id", f.id)
+                    put("name", f.name)
+                    put("internalApps", JSONArray().apply { f.internalApps.forEach { put(it.name) } })
+                    put("deviceApps", JSONArray().apply { f.deviceApps.forEach { put(it) } })
+                })
+            }
+            prefs.edit().putString("bk3.folders", arr.toString()).apply()
+        }
+    }
+
+    fun loadFolders(): List<com.browknow.launcher.bridge.HomeFolder> = runCatching {
+        val raw = prefs.getString("bk3.folders", null) ?: return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.getJSONObject(i)
+            val intArr = o.optJSONArray("internalApps")
+            val devArr = o.optJSONArray("deviceApps")
+            val internals = if (intArr != null) {
+                (0 until intArr.length()).mapNotNull { j -> runCatching { AppId.valueOf(intArr.getString(j)) }.getOrNull() }
+            } else emptyList()
+            val devices = if (devArr != null) {
+                (0 until devArr.length()).map { j -> devArr.getString(j) }
+            } else emptyList()
+            com.browknow.launcher.bridge.HomeFolder(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                internalApps = internals,
+                deviceApps = devices
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveBiometricConfig(unlockEnabled: Boolean, lockedApps: Set<AppId>) {
+        runCatching {
+            val arr = JSONArray()
+            lockedApps.forEach { arr.put(it.name) }
+            prefs.edit()
+                .putBoolean("bk3.bio_unlock", unlockEnabled)
+                .putString("bk3.bio_apps", arr.toString())
+                .apply()
+        }
+    }
+
+    fun loadBiometricUnlockEnabled(): Boolean =
+        runCatching { prefs.getBoolean("bk3.bio_unlock", false) }.getOrDefault(false)
+
+    fun loadBiometricLockedApps(): Set<AppId> = runCatching {
+        val raw = prefs.getString("bk3.bio_apps", null) ?: return emptySet()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { runCatching { AppId.valueOf(arr.getString(it)) }.getOrNull() }.toSet()
+    }.getOrDefault(emptySet())
+
     fun clearAll() {
         runCatching { prefs.edit().clear().apply() }
     }
 }
+

@@ -39,6 +39,27 @@ fun LauncherViewModel.initRealDeviceIntegration() {
         }
     }
 
+    // Initialize real Shizuku SDK binder & permission listener
+    runCatching { com.browknow.launcher.platform.ShizukuBridge.init(ctx) }
+    viewModelScope.launch {
+        com.browknow.launcher.platform.ShizukuBridge.state.collect { shz ->
+            updateCaps {
+                it.copy(
+                    shizukuInstalled = shz.installed || it.shizukuInstalled,
+                    shizukuRunning = shz.binderAlive,
+                    shizukuBound = shz.binderAlive && shz.permissionGranted,
+                    shizukuPermission = when {
+                        shz.binderAlive && shz.permissionGranted -> com.browknow.launcher.bridge.ShizukuPermission.GRANTED
+                        shz.binderAlive -> com.browknow.launcher.bridge.ShizukuPermission.NONE
+                        else -> com.browknow.launcher.bridge.ShizukuPermission.NONE
+                    },
+                    shizukuApi = shz.apiVersion,
+                    shizukuMode = if (shz.uid == 0) com.browknow.launcher.bridge.ShizukuMode.ROOT else com.browknow.launcher.bridge.ShizukuMode.ADB
+                )
+            }
+        }
+    }
+
     // Load saved widgets and custom wallpaper
     val savedWidgets = persistence.loadWidgets() ?: DefaultWidgets.list()
     _uiState.update { it.copy(widgets = savedWidgets) }
@@ -55,6 +76,14 @@ fun LauncherViewModel.initRealDeviceIntegration() {
         val perms = PermissionAudit.evaluateAll(ctx)
         val distroMeta = com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx)
         val defaultTermCwd = com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx)
+        val realPkgs = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        val realProcs = com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(
+            ctx,
+            useRoot = snap.rootSuPath != null && _uiState.value.caps.rootGranted,
+            useShizuku = _uiState.value.caps.shizukuBound
+        )
+        val thermals = com.browknow.launcher.platform.RealMonitorBridge.readThermalZones()
+        val realSvcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
         withContext(Dispatchers.Main) {
             _uiState.update { st ->
                 val initSessions = st.terminalSessions.mapIndexed { idx, s ->
@@ -73,6 +102,10 @@ fun LauncherViewModel.initRealDeviceIntegration() {
                     terminalSessions = initSessions,
                     customWallpaperBitmap = customBmp,
                     permissions = perms,
+                    packages = realPkgs,
+                    processes = realProcs.ifEmpty { st.processes },
+                    thermalZones = thermals,
+                    services = realSvcs,
                     phone = st.phone.copy(
                         batteryLevel = snap.batteryLevel,
                         charging = snap.batteryCharging,
@@ -94,6 +127,52 @@ fun LauncherViewModel.initRealDeviceIntegration() {
                     )
                 )
             }
+        }
+    }
+}
+
+fun LauncherViewModel.refreshRealMonitorData(silent: Boolean = false) {
+    val ctx = getApplication<android.app.Application>()
+    val st = _uiState.value
+    val useRoot = st.caps.rootPresent && st.caps.rootGranted
+    val useShizuku = st.caps.shizukuRunning && st.caps.shizukuBound
+    viewModelScope.launch(Dispatchers.IO) {
+        val procs = com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(ctx, useRoot, useShizuku)
+        val thermals = com.browknow.launcher.platform.RealMonitorBridge.readThermalZones()
+        val svcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
+        withContext(Dispatchers.Main) {
+            _uiState.update { cur ->
+                cur.copy(
+                    processes = procs.ifEmpty { cur.processes },
+                    thermalZones = thermals,
+                    services = svcs
+                )
+            }
+            if (!silent) showToast("${procs.size} procesos · ${thermals.size} sensores", "ok")
+        }
+    }
+}
+
+fun LauncherViewModel.refreshRealPackages(runAptUpdate: Boolean = false) {
+    val ctx = getApplication<android.app.Application>()
+    if (_uiState.value.aptBusy) return
+    viewModelScope.launch(Dispatchers.IO) {
+        if (runAptUpdate && com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx)) {
+            _uiState.update { it.copy(aptBusy = true, aptLog = listOf("$ apt-get update")) }
+            val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+                ctx,
+                _uiState.value.config.aptMirror,
+                "apt-get update"
+            ) { line ->
+                _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+            }
+            withContext(Dispatchers.Main) {
+                showToast(msg, if (code == 0) "ok" else "err")
+            }
+        }
+        val pkgs = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(packages = pkgs, aptBusy = false) }
         }
     }
 }

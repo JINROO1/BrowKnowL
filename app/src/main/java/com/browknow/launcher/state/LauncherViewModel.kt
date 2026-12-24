@@ -45,6 +45,7 @@ import kotlin.math.sin
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     internal val persistence = LauncherPersistence(application)
+    internal val ptyManager = com.browknow.launcher.platform.PtySessionManager(viewModelScope)
     private val sound = SoundAndHaptics(application)
     private var nextId = 100L
     private var migrationJob: Job? = null
@@ -87,7 +88,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             clockTime = timeFmt.format(Date()),
             clockDate = dateFmt.format(Date()).replaceFirstChar { it.uppercase() },
             onboardingVisible = !persistence.loadOnboardingCompleted(),
-            onboardingStep = 0
+            onboardingStep = 0,
+            pinnedDeviceApps = persistence.loadPinnedDeviceApps(),
+            hiddenInternalApps = persistence.loadHiddenInternalApps(),
+            hiddenDeviceApps = persistence.loadHiddenDeviceApps(),
+            folders = persistence.loadFolders(),
+            biometricLockedApps = persistence.loadBiometricLockedApps(),
+            biometricUnlockEnabled = persistence.loadBiometricUnlockEnabled()
         )
     }
 
@@ -196,6 +203,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         phone = updatedPhone
                     )
                 }
+                if (ticks % 6L == 0L && (stSnapshot.activeApp == AppId.MONITOR || stSnapshot.activeApp == AppId.SESSION)) {
+                    refreshRealMonitorData(silent = true)
+                }
             }
         }
     }
@@ -219,6 +229,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun closeOverlaysOrBack(): Boolean {
         val st = _uiState.value
         return when {
+            st.openFolderId != null -> { _uiState.update { it.copy(openFolderId = null) }; true }
             st.contextMenuApp != null -> { _uiState.update { it.copy(contextMenuApp = null) }; true }
             st.elevationModalPkg != null -> { _uiState.update { it.copy(elevationModalPkg = null) }; true }
             st.showShizukuPermDialog -> { _uiState.update { it.copy(showShizukuPermDialog = false) }; true }
@@ -246,7 +257,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 shadeOpen = false,
                 recentsOpen = false,
                 paletteOpen = false,
-                contextMenuApp = null
+                contextMenuApp = null,
+                openFolderId = null
             )
         }
     }
@@ -385,57 +397,109 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun shizukuInstall() {
-        if (_uiState.value.shizukuBusy) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(shizukuBusy = true, shizukuStatusMsg = "Preparando PackageInstaller...") }
-            delay(400)
-            _uiState.update { it.copy(shizukuStatusMsg = "Verificando firma moe.shizuku.privileged.api...") }
-            delay(450)
-            updateCaps { it.copy(shizukuInstalled = true) }
-            _uiState.update { it.copy(shizukuBusy = false, shizukuStatusMsg = "Shizuku API 13 instalado") }
-            playSound("ok")
-            showToast("Shizuku API 13 instalado (simulado)", "ok")
+        val ctx = getApplication<Application>()
+        val live = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+        if (live.installed) {
+            val opened = com.browknow.launcher.platform.AndroidSystemBridge(ctx).openShizukuApp()
+            updateCaps { it.copy(shizukuInstalled = true, shizukuRunning = live.binderAlive, shizukuBound = live.permissionGranted) }
+            showToast(if (opened) "Shizuku instalado; abriendo app..." else "Shizuku detectado en el sistema", "ok")
+        } else {
+            val launched = com.browknow.launcher.platform.ShizukuBridge.openInstallPage(ctx)
+            showToast(if (launched) "Abriendo página oficial de Shizuku..." else "Instala moe.shizuku.privileged.api", "info")
         }
     }
 
     fun shizukuStart(mode: ShizukuMode) {
         if (_uiState.value.shizukuBusy) return
+        val ctx = getApplication<Application>()
         val caps = _uiState.value.caps
-        if (mode == ShizukuMode.ROOT && !caps.rootPresent) {
-            showToast("No hay binario su disponible para iniciar Shizuku con root.", "err")
+        val bridge = com.browknow.launcher.platform.AndroidSystemBridge(ctx)
+
+        val current = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+        if (current.binderAlive) {
+            val detectedMode = if (current.uid == 0) ShizukuMode.ROOT else ShizukuMode.ADB
+            updateCaps {
+                it.copy(
+                    shizukuInstalled = true,
+                    shizukuRunning = true,
+                    shizukuMode = detectedMode,
+                    shizukuApi = current.apiVersion,
+                    shizukuPermission = if (current.permissionGranted) ShizukuPermission.GRANTED else ShizukuPermission.NONE,
+                    shizukuBound = current.permissionGranted
+                )
+            }
+            _uiState.update { it.copy(shizukuStatusMsg = "Binder activo · uid=${current.uid}") }
+            showToast("Shizuku activo (uid=${current.uid})", "ok")
             return
         }
-        if (mode == ShizukuMode.ADB && caps.advancedProtection) {
-            showToast("Advanced Protection bloquea depuración inalámbrica ADB.", "err")
+
+        if (mode == ShizukuMode.ROOT) {
+            if (!caps.rootPresent) {
+                showToast("Binario su no detectado para iniciar Shizuku con root.", "err")
+                return
+            }
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                _uiState.update { it.copy(shizukuBusy = true, shizukuStatusMsg = "Buscando starter de Shizuku vía su...") }
+                val starterCmd = "pm path moe.shizuku.privileged.api | sed 's/package://' | head -n1 | xargs -r dirname | xargs -r -I{} find {} -name '*shizuku*' 2>/dev/null; /data/adb/shizuku/starter 2>/dev/null || true"
+                val (_, out) = bridge.execRealShell(starterCmd, useRoot = true, timeoutMs = 6000L)
+                delay(700L)
+                val post = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    _uiState.update { it.copy(shizukuBusy = false) }
+                    if (post.binderAlive) {
+                        updateCaps { it.copy(shizukuInstalled = true, shizukuRunning = true, shizukuMode = ShizukuMode.ROOT) }
+                        playSound("ok")
+                        showToast("Shizuku iniciado vía root", "ok")
+                    } else {
+                        bridge.openShizukuApp()
+                        _uiState.update { it.copy(shizukuStatusMsg = "Abre Shizuku y pulsa Iniciar (root)") }
+                        showToast("Abre Shizuku y concede root (${out.take(40)})", "info")
+                    }
+                }
+            }
             return
         }
-        viewModelScope.launch {
-            _uiState.update { it.copy(shizukuBusy = true, shizukuStatusMsg = if (mode == ShizukuMode.ADB) "Emparejando ADB inalámbrico..." else "Invocando starter como su...") }
-            delay(450)
-            _uiState.update { it.copy(shizukuStatusMsg = "Arrancando shizuku_server (API 13)...") }
-            delay(500)
-            updateCaps { it.copy(shizukuInstalled = true, shizukuRunning = true, shizukuMode = mode) }
-            _uiState.update { it.copy(shizukuBusy = false, shizukuStatusMsg = "Activo · ${mode.label}") }
-            playSound("ok")
-            showToast("Shizuku activo (${mode.label})", "ok")
+
+        if (!current.installed) {
+            com.browknow.launcher.platform.ShizukuBridge.openInstallPage(ctx)
+            showToast("Instala primero la app Shizuku oficial.", "warn")
+            return
         }
+        bridge.openShizukuApp()
+        _uiState.update { it.copy(shizukuStatusMsg = "Inicia Shizuku por Depuración inalámbrica ADB y vuelve aquí") }
+        showToast("Abriendo Shizuku · inicia el servicio por ADB", "info")
     }
 
     fun shizukuRequestPermission() {
-        val caps = _uiState.value.caps
-        if (!caps.shizukuRunning) {
-            showToast("Inicia el servicio Shizuku antes de vincular.", "warn")
+        val ctx = getApplication<Application>()
+        val live = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+        if (!live.binderAlive) {
+            showToast("Inicia primero el servicio Shizuku en el dispositivo.", "warn")
             return
         }
-        _uiState.update { it.copy(showShizukuPermDialog = true) }
+        val (ok, msg) = com.browknow.launcher.platform.ShizukuBridge.requestPermission()
+        if (ok) {
+            val post = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+            if (post.permissionGranted) {
+                updateCaps {
+                    it.copy(
+                        shizukuInstalled = true,
+                        shizukuRunning = true,
+                        shizukuPermission = ShizukuPermission.GRANTED,
+                        shizukuBound = true,
+                        shizukuMode = if (post.uid == 0) ShizukuMode.ROOT else ShizukuMode.ADB
+                    )
+                }
+                playSound("grant")
+            }
+        }
+        showToast(msg, if (ok) "ok" else "warn")
     }
 
     fun resolveShizukuPermission(grant: Boolean) {
         _uiState.update { it.copy(showShizukuPermDialog = false) }
         if (grant) {
-            playSound("grant")
-            updateCaps { it.copy(shizukuPermission = ShizukuPermission.GRANTED, shizukuBound = true) }
-            showToast("Shizuku vinculado (${if (_uiState.value.caps.shizukuMode == ShizukuMode.ROOT) "uid 0" else "uid 2000"})", "ok")
+            shizukuRequestPermission()
         } else {
             playSound("err")
             updateCaps { it.copy(shizukuPermission = ShizukuPermission.DENIED, shizukuBound = false) }
@@ -445,10 +509,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun shizukuUnbind() {
         updateCaps { it.copy(shizukuPermission = ShizukuPermission.NONE, shizukuBound = false) }
-        showToast("Vínculo Shizuku revocado", "info")
+        showToast("Vínculo Shizuku desactivado en BrowKnow", "info")
     }
 
     fun shizukuStop() {
+        val ctx = getApplication<Application>()
+        val live = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+        if (live.binderAlive && _uiState.value.caps.rootGranted) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.browknow.launcher.platform.AndroidSystemBridge(ctx).execRealShell("pkill -f shizuku_server || true", useRoot = true)
+            }
+        } else {
+            com.browknow.launcher.platform.AndroidSystemBridge(ctx).openShizukuApp()
+        }
         updateCaps { it.copy(shizukuRunning = false, shizukuBound = false, shizukuPermission = ShizukuPermission.NONE) }
         showToast("Servicio Shizuku detenido", "info")
     }
@@ -603,7 +676,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun togglePhoneControl(key: String, on: Boolean) {
         val bridge = com.browknow.launcher.platform.AndroidSystemBridge(getApplication())
-        val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+        val st = _uiState.value
+        val useRoot = st.caps.rootGranted && st.caps.rootPresent
+        val useShizuku = st.caps.shizukuRunning && st.caps.shizukuBound
         when (key) {
             "torch" -> {
                 val ok = bridge.setTorch(on)
@@ -614,8 +689,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (!ok) showToast("Concede acceso No molestar en Ajustes → Permisos.", "warn")
             }
             "wifi", "bt", "data", "airplane", "hotspot", "location", "saver" -> {
-                val msg = bridge.openSystemPanelForRadio(key, useRoot = useRoot, on = on)
-                showToast(msg, if (useRoot) "ok" else "info")
+                val msg = bridge.openSystemPanelForRadio(key, useRoot = useRoot, useShizuku = useShizuku, on = on)
+                showToast(msg, if (useRoot || useShizuku) "ok" else "info")
             }
         }
         playSound("tap")
@@ -674,6 +749,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        ptyManager.stopAll()
         tickerJob?.cancel()
         migrationJob?.cancel()
         distroJob?.cancel()

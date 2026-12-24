@@ -141,7 +141,17 @@ data class LauncherUiState(
     val distroInstall: com.browknow.launcher.platform.DistroInstallState = com.browknow.launcher.platform.DistroInstallState(),
     val installedDistroMeta: com.browknow.launcher.platform.InstalledDistroMeta? = null,
     val onboardingVisible: Boolean = true,
-    val onboardingStep: Int = 0
+    val onboardingStep: Int = 0,
+    val aptBusy: Boolean = false,
+    val aptLog: List<String> = emptyList(),
+    val thermalZones: List<com.browknow.launcher.platform.ThermalReading> = emptyList(),
+    val pinnedDeviceApps: List<String> = emptyList(),
+    val hiddenInternalApps: Set<AppId> = emptySet(),
+    val hiddenDeviceApps: Set<String> = emptySet(),
+    val folders: List<com.browknow.launcher.bridge.HomeFolder> = emptyList(),
+    val openFolderId: String? = null,
+    val biometricLockedApps: Set<AppId> = emptySet(),
+    val biometricUnlockEnabled: Boolean = false
 ) {
     val activeTerminalSession: TerminalSession
         get() = terminalSessions.firstOrNull { it.id == activeTerminalSessionId } ?: terminalSessions.first()

@@ -1,6 +1,7 @@
 package com.browknow.launcher.shell
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -29,13 +30,13 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Splitscreen
@@ -44,21 +45,15 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,13 +62,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.bridge.AppId
-import com.browknow.launcher.bridge.AppWorld
 import com.browknow.launcher.design.GlassCard
-import com.browknow.launcher.design.SquircleAppIcon
 import com.browknow.launcher.design.StatusPill
 import com.browknow.launcher.design.appIconGradient
 import com.browknow.launcher.design.appIconVector
@@ -83,7 +75,6 @@ import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAmber
 import com.browknow.launcher.ui.theme.BkAndroid
 import com.browknow.launcher.ui.theme.BkCyan
-import com.browknow.launcher.ui.theme.BkDebian
 import com.browknow.launcher.ui.theme.BkShizuku
 import com.browknow.launcher.ui.theme.LocalBrowKnowColors
 
@@ -284,146 +275,6 @@ private fun QuickTile(
 }
 
 @Composable
-fun AppDrawerOverlay(
-    state: LauncherUiState,
-    onOpenApp: (AppId) -> Unit,
-    onLongPressApp: (AppId) -> Unit,
-    onLaunchDeviceApp: (String) -> Unit,
-    onOpenDeviceAppInfo: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val c = LocalBrowKnowColors.current
-    val m = LocalAdaptiveMetrics.current
-    var query by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(if (state.installedApps.isNotEmpty()) "Dispositivo" else "Todas") }
-    val tabs = listOf("Dispositivo", "Todas", "Linux", "Sistema", "Recientes")
-
-    val filteredInternal = remember(query, tab, state.recentApps) {
-        val base = when (tab) {
-            "Linux" -> AppId.entries.filter { it.world == AppWorld.LINUX }
-            "Sistema" -> AppId.entries.filter { it.world == AppWorld.SYSTEM }
-            "Recientes" -> state.recentApps
-            else -> AppId.entries
-        }
-        if (query.isBlank()) base
-        else base.filter { it.title.contains(query, true) || it.description.contains(query, true) }
-    }
-
-    val filteredDevice = remember(query, state.installedApps) {
-        if (query.isBlank()) state.installedApps
-        else state.installedApps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.s0.copy(alpha = 0.96f))
-            .clickable(enabled = false) {}
-            .testTag("app_drawer_overlay")
-    ) {
-        Column(modifier = Modifier.fillMaxSize().padding(m.pad)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = if (tab == "Dispositivo") "Apps del dispositivo (${state.installedApps.size})" else "Aplicaciones",
-                    color = c.tx,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onClose, modifier = Modifier.testTag("drawer_close_button")) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar cajón", tint = c.tx)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Buscar app...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().testTag("drawer_search_input")
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                tabs.forEach { t ->
-                    FilterChip(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        label = { Text(t, maxLines = 1) }
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            val cols = m.cols.coerceIn(3, 8)
-            if (tab == "Dispositivo") {
-                if (filteredDevice.isEmpty()) {
-                    Text("No se encontraron apps del dispositivo (concede QUERY_ALL_PACKAGES si aplica).", color = c.tx3, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(filteredDevice, key = { it.packageName }) { app ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = c.s1,
-                                border = BorderStroke(1.dp, c.line),
-                                modifier = Modifier.fillMaxWidth().clickable { onLaunchDeviceApp(app.packageName) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    if (app.icon != null) {
-                                        androidx.compose.foundation.Image(
-                                            bitmap = app.icon,
-                                            contentDescription = app.label,
-                                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c.s3),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(app.label.take(1).uppercase(), color = c.tx, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(app.label, color = c.tx, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(app.packageName, color = c.tx3, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    TextButton(onClick = { onOpenDeviceAppInfo(app.packageName) }) {
-                                        Text("Info")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(m.gap)) {
-                    items(filteredInternal.chunked(cols)) { row ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            row.forEach { app ->
-                                SquircleAppIcon(
-                                    app = app,
-                                    iconSize = m.iconTarget,
-                                    onClick = { onOpenApp(app) },
-                                    onLongClick = { onLongPressApp(app) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(cols - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun RecentsOverlay(
     state: LauncherUiState,
     onOpenApp: (AppId) -> Unit,
@@ -475,7 +326,7 @@ fun RecentsOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         if (app.icon != null) {
-                                            androidx.compose.foundation.Image(
+                                            Image(
                                                 bitmap = app.icon,
                                                 contentDescription = app.label,
                                                 modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
@@ -536,19 +387,22 @@ fun RecentsOverlay(
 @Composable
 fun LockScreenOverlay(
     state: LauncherUiState,
-    onUnlock: () -> Unit
+    onUnlock: () -> Unit,
+    onBiometricUnlock: (() -> Unit)? = null
 ) {
     val c = LocalBrowKnowColors.current
     val m = LocalAdaptiveMetrics.current
+    val swipeTrigger = { if (state.biometricUnlockEnabled && onBiometricUnlock != null) onBiometricUnlock() else onUnlock() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.56f))
-            .pointerInput(Unit) {
+            .pointerInput(state.biometricUnlockEnabled) {
                 var dy = 0f
                 detectVerticalDragGestures(
                     onDragStart = { dy = 0f },
-                    onDragEnd = { if (dy < -80f) onUnlock() },
+                    onDragEnd = { if (dy < -80f) swipeTrigger() },
                     onVerticalDrag = { _, drag -> dy += drag }
                 )
             }
@@ -566,10 +420,18 @@ fun LockScreenOverlay(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatusPill("${state.notifications.size + state.realNotifications.size} avisos", c.accent)
-                    Button(onClick = onUnlock, modifier = Modifier.testTag("unlock_button")) {
-                        Icon(Icons.Rounded.LockOpen, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Desbloquear")
+                    if (state.biometricUnlockEnabled && onBiometricUnlock != null) {
+                        Button(onClick = onBiometricUnlock, modifier = Modifier.testTag("unlock_biometric_button")) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Biometría")
+                        }
+                    } else {
+                        Button(onClick = onUnlock, modifier = Modifier.testTag("unlock_button")) {
+                            Icon(Icons.Rounded.LockOpen, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Desbloquear")
+                        }
                     }
                 }
             }
@@ -600,96 +462,26 @@ fun LockScreenOverlay(
                         }
                     }
                 }
-                Button(
-                    onClick = onUnlock,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent),
-                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("unlock_button")
-                ) {
-                    Icon(Icons.Rounded.LockOpen, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Desliza o toca para desbloquear")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CommandPaletteOverlay(
-    state: LauncherUiState,
-    onOpenApp: (AppId) -> Unit,
-    onRunAction: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val c = LocalBrowKnowColors.current
-    var q by remember { mutableStateOf("") }
-    val actions = listOf(
-        "engine_chroot" to "Migrar motor a chroot",
-        "engine_proot" to "Volver a proot",
-        "shizuku_adb" to "Iniciar Shizuku ADB",
-        "request_root" to "Solicitar root (su)",
-        "run_probes" to "Ejecutar 11 sondas de diagnóstico",
-        "open_compat" to "Abrir Compatibilidad Android 14/15/16",
-        "open_studio" to "Abrir Estudio de pruebas",
-        "lock" to "Bloquear pantalla"
-    )
-    val matchingApps = AppId.entries.filter { q.isBlank() || it.title.contains(q, true) }
-    val matchingActions = actions.filter { q.isBlank() || it.second.contains(q, true) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
-            .clickable(onClick = onClose)
-            .padding(20.dp),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = false) {}
-                .testTag("command_palette"),
-            cornerRadius = 24.dp,
-            solid = true
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = q,
-                    onValueChange = { q = it },
-                    placeholder = { Text("Comando o aplicación...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LazyColumn(modifier = Modifier.height(290.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(matchingActions) { (id, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onRunAction(id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (state.biometricUnlockEnabled && onBiometricUnlock != null) {
+                        Button(
+                            onClick = onBiometricUnlock,
+                            colors = ButtonDefaults.buttonColors(containerColor = BkAndroid),
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("unlock_biometric_button")
                         ) {
-                            StatusPill("CMD", c.accent, compact = true)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(label, color = c.tx, style = MaterialTheme.typography.bodyMedium)
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Desbloquear con biometría")
                         }
-                    }
-                    items(matchingApps) { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onOpenApp(app) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    } else {
+                        Button(
+                            onClick = onUnlock,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent),
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("unlock_button")
                         ) {
-                            Icon(appIconVector(app), contentDescription = null, tint = BkAndroid, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(app.title, color = c.tx, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Text(app.world.label, color = c.tx3, style = MaterialTheme.typography.labelSmall)
+                            Icon(Icons.Rounded.LockOpen, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Desliza o toca para desbloquear")
                         }
                     }
                 }

@@ -16,7 +16,8 @@ data class TerminalSession(
     val cwd: String,
     val lines: List<TerminalLine>,
     val history: List<String> = emptyList(),
-    val running: Boolean = false
+    val running: Boolean = false,
+    val ptyAlive: Boolean = false
 )
 
 /** Formats a path into a concise prompt token (never wraps across two lines on phones). */

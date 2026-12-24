@@ -172,7 +172,7 @@ object SeedData {
             false,
             "540 B",
             "-rw-r--r--",
-            "[00:00:01] browknow-core inicializado (modo=SIMULACIÓN)\n[00:00:02] motor activo: proot · uid=10241\n[00:00:02] wayland-bridge conectado (12.4 ms)\n[00:00:03] probe userns: absent (kernel Android)"
+            "[00:00:01] browknow-core JNI inicializado\n[00:00:02] motor activo: proot · uid=10241\n[00:00:02] puente Android conectado\n[00:00:03] probe userns: kernel Android"
         ),
         FsNode("/sdcard", "sdcard", true, "-", "drwxrwx---"),
         FsNode("/sdcard/DCIM", "DCIM", true, "-", "drwxrwx---"),
@@ -215,7 +215,7 @@ object SeedData {
     )
 
     val notifications: List<NotificationItem> = listOf(
-        NotificationItem("n1", AppId.ENGINE, "Puente Wayland activo", "Latencia 12.4 ms · modo simulación determinista", "Ahora"),
+        NotificationItem("n1", AppId.ENGINE, "Núcleo browknow-core activo", "Motor híbrido Android + Linux con JNI nativo", "Ahora"),
         NotificationItem("n2", AppId.MESSAGES, "Elena · Arquitectura", "¿Probaste el reflujo en 1024×600 y API 36?", "Hace 4 min"),
         NotificationItem("n3", AppId.PACKAGES, "3 actualizaciones APT", "htop, vim y build-essential listos para actualizar", "Hace 18 min")
     )
@@ -300,7 +300,7 @@ object SeedData {
             "bk://docs/phase-2",
             "Arquitectura nativa",
             "Contrato PlatformBridge → Kotlin + Rust",
-            "Esta app implementa la interfaz ejecutable con MockBridge determinista. En la compilación completa se enlaza a browknow-core en Rust y Shizuku.",
+            "La app enlaza directamente con libbrowknow_core.so (Rust JNI), libproot.so y la API nativa de Shizuku.",
             listOf(
                 "Binarios nativos como lib*.so en jniLibs (mitigación W^X).",
                 "Rootfs alojado en getNoBackupFilesDir().",
@@ -311,9 +311,10 @@ object SeedData {
 
     val initialDock: List<AppId> = listOf(AppId.TERMINAL, AppId.MESSAGES, AppId.CAMERA, AppId.BROWSER)
     val initialHomeApps: List<AppId> = listOf(
-        AppId.ENGINE, AppId.TERMINAL, AppId.PACKAGES, AppId.FILES,
-        AppId.MONITOR, AppId.SESSION, AppId.SETTINGS, AppId.SHIZUKU,
-        AppId.CALC, AppId.NOTES, AppId.GALLERY, AppId.MUSIC,
-        AppId.CLOCK, AppId.MESSAGES, AppId.CAMERA, AppId.BROWSER
+        AppId.ENGINE, AppId.TERMINAL, AppId.DESKTOP, AppId.PACKAGES,
+        AppId.FILES, AppId.MONITOR, AppId.SESSION, AppId.SETTINGS,
+        AppId.SHIZUKU, AppId.CALC, AppId.NOTES, AppId.GALLERY,
+        AppId.MUSIC, AppId.CLOCK, AppId.MESSAGES, AppId.CAMERA,
+        AppId.BROWSER
     )
 }

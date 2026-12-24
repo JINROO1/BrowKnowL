@@ -7,7 +7,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -302,7 +304,9 @@ fun SettingsApp(
     onExportCompliance: () -> Unit,
     onResetAll: () -> Unit,
     onOpenOnboarding: () -> Unit = {},
-    onSystemUiFeedback: (String, Boolean) -> Unit = { _, _ -> }
+    onSystemUiFeedback: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleBiometricUnlock: (Boolean) -> Unit = {},
+    onToggleBiometricLockedApp: (com.browknow.launcher.bridge.AppId) -> Unit = {}
 ) {
     val c = LocalBrowKnowColors.current
     val ctx = LocalContext.current
@@ -345,6 +349,42 @@ fun SettingsApp(
                             ToggleSettingRow("Linterna real", state.phone.torch) { onToggleRadio("torch", it) }
                             ToggleSettingRow("Navegación 3 botones", state.config.navThreeButtons, onChange = onToggleNavThreeButtons)
                             ToggleSettingRow("Terminal shell real (ProcessBuilder)", state.config.realShellMode, onChange = onToggleRealShellMode)
+                        }
+                    }
+                }
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Seguridad y bloqueo biométrico", color = c.tx, style = MaterialTheme.typography.titleSmall)
+                            ToggleSettingRow(
+                                "Pedir huella / PIN al desbloquear pantalla",
+                                state.biometricUnlockEnabled,
+                                onChange = onToggleBiometricUnlock
+                            )
+                            Text("Apps protegidas con biometría al abrir:", color = c.tx3, style = MaterialTheme.typography.labelSmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    com.browknow.launcher.bridge.AppId.TERMINAL,
+                                    com.browknow.launcher.bridge.AppId.DESKTOP,
+                                    com.browknow.launcher.bridge.AppId.FILES,
+                                    com.browknow.launcher.bridge.AppId.PACKAGES,
+                                    com.browknow.launcher.bridge.AppId.ENGINE,
+                                    com.browknow.launcher.bridge.AppId.SHIZUKU,
+                                    com.browknow.launcher.bridge.AppId.NOTES,
+                                    com.browknow.launcher.bridge.AppId.GALLERY,
+                                    com.browknow.launcher.bridge.AppId.SETTINGS
+                                ).forEach { app ->
+                                    val locked = app in state.biometricLockedApps
+                                    FilterChip(
+                                        selected = locked,
+                                        onClick = { onToggleBiometricLockedApp(app) },
+                                        label = { Text(app.shortTitle, maxLines = 1) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

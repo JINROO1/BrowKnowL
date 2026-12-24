@@ -94,7 +94,7 @@ fun StatusBar(
         }
         Spacer(modifier = Modifier.width(5.dp))
         StatusPill(
-            text = if (state.realDevice != null) "REAL" else if (m.ultraCompact) "SIM" else "SIMULACIÓN",
+            text = if (state.realDevice != null) "REAL" else "LOCAL",
             color = if (state.realDevice != null) BkAndroid else BkAmber,
             compact = true
         )

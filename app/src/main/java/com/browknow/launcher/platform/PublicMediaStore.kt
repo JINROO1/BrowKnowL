@@ -222,6 +222,38 @@ object PublicMediaStore {
         SavedMediaResult(null, "", false, ex.message ?: "Error guardando en Download")
     }
 
+    /** Streams any file (e.g., APK backup) into Download/BrowKnow without holding huge buffers in RAM. */
+    fun saveDownloadFromFile(context: Context, fileName: String, sourceFile: File, mimeType: String = "application/octet-stream"): SavedMediaResult = runCatching {
+        val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val relDir = "${Environment.DIRECTORY_DOWNLOADS}/BrowKnow"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, relDir)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return SavedMediaResult(null, "", false, "No se pudo crear archivo en Download")
+            resolver.openOutputStream(uri)?.use { out ->
+                sourceFile.inputStream().use { inp -> inp.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            SavedMediaResult(uri, "$relDir/$safeName", true)
+        } else {
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "BrowKnow").apply { mkdirs() }
+            val dest = File(dir, safeName)
+            sourceFile.copyTo(dest, overwrite = true)
+            MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mimeType), null)
+            SavedMediaResult(Uri.fromFile(dest), dest.absolutePath, true)
+        }
+    }.getOrElse { ex ->
+        SavedMediaResult(null, "", false, ex.message ?: "Error exportando archivo a Download")
+    }
+
     private fun saveImageToMediaStore(
         context: Context,
         bmp: Bitmap,

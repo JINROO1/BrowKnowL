@@ -64,6 +64,7 @@ object SystemUiTuner {
 
     fun capabilityLabel(context: Context, rootGranted: Boolean): String = when {
         rootGranted -> "Root (su · uid 0)"
+        canUseShizuku() -> "Shizuku Binder (uid ${ShizukuBridge.state.value.uid})"
         hasWriteSecureSettings(context) -> "WRITE_SECURE_SETTINGS (ADB)"
         else -> "Solo lectura (sin privilegios)"
     }
@@ -73,8 +74,8 @@ object SystemUiTuner {
             Settings.Secure.getString(context.contentResolver, "sysui_qs_tiles")
         }.getOrNull()
         if (!direct.isNullOrBlank()) return direct
-        if (rootGranted) {
-            val (code, out) = runSu("settings get secure sysui_qs_tiles")
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings get secure sysui_qs_tiles", rootGranted)
             if (code == 0 && out.isNotBlank() && out != "null") return out
         }
         return "(predeterminado del sistema / no legible)"
@@ -88,19 +89,19 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Barra rápida actualizada (WRITE_SECURE_SETTINGS)."
         }
-        if (rootGranted) {
-            val (code, out) = runSu("settings put secure sysui_qs_tiles '$clean'")
-            return if (code == 0) true to "Barra rápida actualizada vía root (su)."
-            else false to "su falló ($code): $out"
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings put secure sysui_qs_tiles '$clean'", rootGranted)
+            return if (code == 0) true to "Barra rápida actualizada (${if (rootGranted) "root" else "Shizuku"})."
+            else false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o ejecutar: ${adbGrantCommand(context)}"
+        return false to "Requiere Root, Shizuku o ejecutar: ${adbGrantCommand(context)}"
     }
 
     fun resetQsTiles(context: Context, rootGranted: Boolean): Pair<Boolean, String> {
-        if (rootGranted) {
-            val (code, out) = runSu("settings delete secure sysui_qs_tiles")
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings delete secure sysui_qs_tiles", rootGranted)
             return if (code == 0) true to "Tiles restaurados al valor predeterminado."
-            else false to "su falló ($code): $out"
+            else false to "elevación falló ($code): $out"
         }
         if (hasWriteSecureSettings(context)) {
             val ok = runCatching {
@@ -108,14 +109,14 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Tiles restaurados."
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS."
     }
 
     fun readIconBlacklist(context: Context, rootGranted: Boolean): Set<String> {
         val raw = runCatching {
             Settings.Secure.getString(context.contentResolver, "icon_blacklist")
-        }.getOrNull() ?: if (rootGranted) {
-            val (code, out) = runSu("settings get secure icon_blacklist")
+        }.getOrNull() ?: if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings get secure icon_blacklist", rootGranted)
             if (code == 0 && out != "null") out else ""
         } else ""
         return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -129,12 +130,12 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Iconos de barra de estado actualizados."
         }
-        if (rootGranted) {
-            val (code, out) = runSu("settings put secure icon_blacklist '$value'")
-            return if (code == 0) true to "Iconos actualizados vía root (su)."
-            else false to "su falló ($code): $out"
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings put secure icon_blacklist '$value'", rootGranted)
+            return if (code == 0) true to "Iconos actualizados (${if (rootGranted) "root" else "Shizuku"})."
+            else false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS."
     }
 
     fun setBatteryPercent(context: Context, show: Boolean, rootGranted: Boolean): Pair<Boolean, String> {
@@ -145,20 +146,20 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Porcentaje de batería: ${if (show) "visible" else "oculto"}."
         }
-        if (rootGranted) {
-            val (code, out) = runSu("settings put system status_bar_show_battery_percent $v")
-            return if (code == 0) true to "Porcentaje actualizado vía root."
-            else false to "su falló ($code): $out"
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings put system status_bar_show_battery_percent $v", rootGranted)
+            return if (code == 0) true to "Porcentaje actualizado."
+            else false to "elevación falló ($code): $out"
         }
-        return false to "Concede WRITE_SETTINGS o Root."
+        return false to "Concede WRITE_SETTINGS, Shizuku o Root."
     }
 
     fun setShowTouches(context: Context, show: Boolean, rootGranted: Boolean): Pair<Boolean, String> {
         val v = if (show) 1 else 0
-        if (rootGranted) {
-            val (code, out) = runSu("settings put system show_touches $v")
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings put system show_touches $v", rootGranted)
             return if (code == 0) true to "Indicador de toques: ${if (show) "activo" else "apagado"}."
-            else false to "su falló ($code): $out"
+            else false to "elevación falló ($code): $out"
         }
         if (Settings.System.canWrite(context)) {
             val ok = runCatching {
@@ -166,7 +167,7 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Indicador de toques actualizado."
         }
-        return false to "Requiere Root o WRITE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SETTINGS."
     }
 
     fun setAnimationScale(context: Context, scale: Float, rootGranted: Boolean): Pair<Boolean, String> {
@@ -180,38 +181,38 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Animaciones ajustadas a ${s}x."
         }
-        if (rootGranted) {
+        if (rootGranted || canUseShizuku()) {
             val cmd = "settings put global window_animation_scale $s && " +
                 "settings put global transition_animation_scale $s && " +
                 "settings put global animator_duration_scale $s"
-            val (code, out) = runSu(cmd)
-            return if (code == 0) true to "Animaciones ajustadas a ${s}x vía root."
-            else false to "su falló ($code): $out"
+            val (code, out) = runElevated(cmd, rootGranted)
+            return if (code == 0) true to "Animaciones ajustadas a ${s}x."
+            else false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS."
     }
 
     fun setNightMode(mode: String, rootGranted: Boolean): Pair<Boolean, String> {
-        if (!rootGranted) {
-            return false to "Cambiar modo noche global requiere Root (cmd uimode night $mode)."
+        if (!rootGranted && !canUseShizuku()) {
+            return false to "Cambiar modo noche global requiere Root o Shizuku."
         }
         val safe = when (mode) {
             "yes", "no", "auto" -> mode
             else -> "auto"
         }
-        val (code, out) = runSu("cmd uimode night $safe")
+        val (code, out) = runElevated("cmd uimode night $safe", rootGranted)
         return if (code == 0) true to "Modo noche del sistema: $safe."
-        else false to "su falló ($code): $out"
+        else false to "elevación falló ($code): $out"
     }
 
     fun setDisplayDensity(dpi: Int?, rootGranted: Boolean): Pair<Boolean, String> {
-        if (!rootGranted) {
-            return false to "Cambiar densidad DPI del sistema requiere Root (wm density)."
+        if (!rootGranted && !canUseShizuku()) {
+            return false to "Cambiar densidad DPI requiere Root o Shizuku."
         }
         val cmd = if (dpi == null) "wm density reset" else "wm density ${dpi.coerceIn(280, 560)}"
-        val (code, out) = runSu(cmd)
+        val (code, out) = runElevated(cmd, rootGranted)
         return if (code == 0) true to (if (dpi == null) "Densidad DPI restaurada." else "Densidad DPI ajustada a $dpi.")
-        else false to "su falló ($code): $out"
+        else false to "elevación falló ($code): $out"
     }
 
     val monetSwatches: List<Pair<String, String>> = listOf(
@@ -244,16 +245,16 @@ object SystemUiTuner {
                 return true to "Paleta Material You (#$hex · $safeStyle) aplicada."
             }
         }
-        if (rootGranted) {
+        if (rootGranted || canUseShizuku()) {
             val escaped = json.replace("'", "'\\''")
-            val (code, out) = runSu("settings put secure theme_customization_overlay_packages '$escaped'")
+            val (code, out) = runElevated("settings put secure theme_customization_overlay_packages '$escaped'", rootGranted)
             if (code == 0) {
-                RroModuleInstaller.persistBootVar(true, "MONET_JSON", json)
-                return true to "Paleta Material You (#$hex · $safeStyle) aplicada vía root."
+                RroModuleInstaller.persistBootVar(rootGranted, "MONET_JSON", json)
+                return true to "Paleta Material You (#$hex · $safeStyle) aplicada."
             }
-            return false to "su falló ($code): $out"
+            return false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS (ADB)."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS (ADB)."
     }
 
     fun resetMonetPalette(context: Context, rootGranted: Boolean): Pair<Boolean, String> {
@@ -263,12 +264,12 @@ object SystemUiTuner {
             }.getOrDefault(false)
             if (ok) return true to "Paleta Monet restaurada."
         }
-        if (rootGranted) {
-            val (code, out) = runSu("settings delete secure theme_customization_overlay_packages")
-            return if (code == 0) true to "Paleta Monet restaurada vía root."
-            else false to "su falló ($code): $out"
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings delete secure theme_customization_overlay_packages", rootGranted)
+            return if (code == 0) true to "Paleta Monet restaurada."
+            else false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS."
     }
 
     fun setWindowBlursEnabled(context: Context, enabled: Boolean, rootGranted: Boolean): Pair<Boolean, String> {
@@ -282,15 +283,26 @@ object SystemUiTuner {
                 return true to "Desenfoque global de ventanas: ${if (enabled) "activado" else "desactivado"}."
             }
         }
-        if (rootGranted) {
-            val (code, out) = runSu("settings put global disable_window_blurs $disabledVal")
+        if (rootGranted || canUseShizuku()) {
+            val (code, out) = runElevated("settings put global disable_window_blurs $disabledVal", rootGranted)
             if (code == 0) {
-                RroModuleInstaller.persistBootVar(true, "DISABLE_BLURS", disabledVal.toString())
-                return true to "Desenfoque global: ${if (enabled) "activado" else "desactivado"} (root)."
+                RroModuleInstaller.persistBootVar(rootGranted, "DISABLE_BLURS", disabledVal.toString())
+                return true to "Desenfoque global: ${if (enabled) "activado" else "desactivado"}."
             }
-            return false to "su falló ($code): $out"
+            return false to "elevación falló ($code): $out"
         }
-        return false to "Requiere Root o WRITE_SECURE_SETTINGS."
+        return false to "Requiere Root, Shizuku o WRITE_SECURE_SETTINGS."
+    }
+
+    private fun canUseShizuku(): Boolean {
+        val st = ShizukuBridge.state.value
+        return st.binderAlive && st.permissionGranted
+    }
+
+    private fun runElevated(command: String, rootGranted: Boolean): Pair<Int, String> {
+        if (rootGranted) return runSu(command)
+        if (canUseShizuku()) return ShizukuBridge.execCommand(command, timeoutMs = 4000L)
+        return 127 to "Sin Root ni permiso Shizuku activo"
     }
 
     private fun runSu(command: String): Pair<Int, String> = runCatching {
@@ -305,3 +317,4 @@ object SystemUiTuner {
         127 to (ex.message ?: ex.javaClass.simpleName)
     }
 }
+

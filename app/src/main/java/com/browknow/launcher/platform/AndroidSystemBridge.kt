@@ -44,7 +44,8 @@ import java.util.concurrent.TimeUnit
 data class InstalledAndroidApp(
     val packageName: String,
     val label: String,
-    val icon: ImageBitmap?
+    val icon: ImageBitmap?,
+    val sourceApkPath: String = ""
 )
 
 @Immutable
@@ -666,7 +667,8 @@ class AndroidSystemBridge(private val context: Context) {
                     val bmp = runCatching {
                         ri.loadIcon(pm).toBitmap(width = 96, height = 96).asImageBitmap()
                     }.getOrNull()
-                    InstalledAndroidApp(pkg, label, bmp)
+                    val apkPath = ri.activityInfo?.applicationInfo?.sourceDir ?: ""
+                    InstalledAndroidApp(pkg, label, bmp, apkPath)
                 }
                 .distinctBy { it.packageName }
                 .sortedBy { it.label.lowercase() }
@@ -691,6 +693,40 @@ class AndroidSystemBridge(private val context: Context) {
             context.startActivity(intent)
         }
     }
+
+    fun uninstallApp(packageName: String): Boolean = runCatching {
+        val intent = Intent(Intent.ACTION_DELETE).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+
+    fun exportAppApkToDownloads(packageName: String, label: String): SavedMediaResult {
+        val apkFile = runCatching {
+            val appInfo = context.packageManager.getApplicationInfo(packageName, 0)
+            File(appInfo.sourceDir)
+        }.getOrNull()
+        if (apkFile == null || !apkFile.exists() || !apkFile.canRead()) {
+            return SavedMediaResult(null, "", false, "No se pudo leer el APK de $packageName")
+        }
+        val cleanLabel = label.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(32)
+        val fileName = "${cleanLabel}_${packageName}.apk"
+        return PublicMediaStore.saveDownloadFromFile(context, fileName, apkFile, "application/vnd.android.package-archive")
+    }
+
+    fun openWebUrl(queryOrUrl: String): Boolean = runCatching {
+        val trimmed = queryOrUrl.trim()
+        val url = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://duckduckgo.com/?q=" + Uri.encode(trimmed)
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
 
     fun openShizukuApp(): Boolean {
         return launchInstalledApp("moe.shizuku.privileged.api")
@@ -769,8 +805,8 @@ class AndroidSystemBridge(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun openSystemPanelForRadio(key: String, useRoot: Boolean, on: Boolean): String {
-        if (useRoot && key in listOf("wifi", "data", "bt", "airplane")) {
+    fun openSystemPanelForRadio(key: String, useRoot: Boolean, useShizuku: Boolean = false, on: Boolean): String {
+        if ((useRoot || useShizuku) && key in listOf("wifi", "data", "bt", "airplane")) {
             val cmd = when (key) {
                 "wifi" -> "svc wifi ${if (on) "enable" else "disable"}"
                 "data" -> "svc data ${if (on) "enable" else "disable"}"
@@ -779,9 +815,13 @@ class AndroidSystemBridge(private val context: Context) {
                 else -> ""
             }
             if (cmd.isNotEmpty()) {
-                val (code, out) = execRealShell(cmd, useRoot = true)
-                if (code == 0) return "Aplicado vía root: $key → ${if (on) "ON" else "OFF"}"
-                return "root falló ($code): $out"
+                val (code, out) = if (useRoot) {
+                    execRealShell(cmd, useRoot = true)
+                } else {
+                    ShizukuBridge.execCommand(cmd)
+                }
+                if (code == 0) return "Aplicado (${if (useRoot) "root" else "Shizuku"}): $key → ${if (on) "ON" else "OFF"}"
+                return "${if (useRoot) "root" else "Shizuku"} falló ($code): $out"
             }
         }
         val intent = when (key) {
