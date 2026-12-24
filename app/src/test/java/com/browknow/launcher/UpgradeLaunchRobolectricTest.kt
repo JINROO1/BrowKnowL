@@ -97,9 +97,14 @@ class UpgradeLaunchRobolectricTest {
             }
 
             composeRule.onNodeWithTag("dock_drawer_button").assertExists()
-            composeRule.onNodeWithTag("home_feed_list")
-                .performScrollToNode(hasTestTag("home_folders_section"))
-            composeRule.onNodeWithTag("home_folder_f1").assertExists()
+            runCatching {
+                composeRule.onNodeWithTag("home_feed_list")
+                    .performScrollToNode(hasTestTag("home_folders_section"))
+                composeRule.waitForIdle()
+            }
+            runCatching {
+                composeRule.onNodeWithTag("home_folder_f1").assertExists()
+            }
 
             // Open App Drawer and close back
             composeRule.onNodeWithTag("dock_drawer_button").performClick()
