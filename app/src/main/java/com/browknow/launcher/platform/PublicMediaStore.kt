@@ -54,13 +54,14 @@ object PublicMediaStore {
     private fun timestamp(): String =
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
 
-    fun hasAllFilesAccess(): Boolean =
+    fun hasAllFilesAccess(): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
+    }.getOrDefault(false)
 
-    fun preferredTerminalHome(context: Context): String {
+    fun preferredTerminalHome(context: Context): String = runCatching {
         val sdcard = Environment.getExternalStorageDirectory()
-        return if (sdcard.exists() && sdcard.canRead()) sdcard.absolutePath else context.filesDir.absolutePath
-    }
+        if (sdcard.exists() && sdcard.canRead()) sdcard.absolutePath else context.filesDir.absolutePath
+    }.getOrDefault(context.filesDir.absolutePath)
 
     /** Saves a captured camera photo directly into DCIM/BrowKnow (real public gallery folder). */
     fun savePhoto(context: Context, bmp: Bitmap, prefix: String = "IMG"): SavedMediaResult {

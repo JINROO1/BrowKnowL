@@ -173,10 +173,10 @@ class AndroidSystemBridge(private val context: Context) {
         val rootfsInstalled = File(rootfsDir, "bin/sh").exists() || File(rootfsDir, "usr/bin/bash").exists() || File(rootfsDir, "bin/bash").exists()
 
         val memInfo = ActivityManager.MemoryInfo()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        am?.getMemoryInfo(memInfo)
-        val ramTotalMb = (memInfo.totalMem / (1024f * 1024f)).coerceAtLeast(1024f)
-        val ramUsedMb = ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f)).coerceAtLeast(0f)
+        val am = runCatching { context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager }.getOrNull()
+        val gotMem = runCatching { am?.getMemoryInfo(memInfo); memInfo.totalMem > 0L }.getOrDefault(false)
+        val ramTotalMb = if (gotMem) (memInfo.totalMem / (1024f * 1024f)).coerceAtLeast(1024f) else 4096f
+        val ramUsedMb = if (gotMem) ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f)).coerceAtLeast(0f) else 1536f
 
         val stat = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
         val stTotalGb = stat?.let { (it.totalBytes / (1024f * 1024f * 1024f)) } ?: 64f
@@ -221,11 +221,14 @@ class AndroidSystemBridge(private val context: Context) {
     }
 
     fun readLiveRadios(): LiveRadioSnapshot {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val activeNet = cm?.activeNetwork
-        val caps = activeNet?.let { cm.getNetworkCapabilities(it) }
-        val wifiConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        val cellularConnected = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val (wifiConnected, cellularConnected) = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val activeNet = cm?.activeNetwork
+            val caps = activeNet?.let { cm.getNetworkCapabilities(it) }
+            val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val cell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            wifi to cell
+        }.getOrDefault(false to false)
 
         val btEnabled = runCatching {
             val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -236,7 +239,9 @@ class AndroidSystemBridge(private val context: Context) {
             Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
         }.getOrDefault(false)
 
-        val batIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batIntent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
         val level = batIntent?.let {
             val raw = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
@@ -259,20 +264,23 @@ class AndroidSystemBridge(private val context: Context) {
 
     fun readMemoryMb(): Triple<Float, Float, Float> {
         val memInfo = ActivityManager.MemoryInfo()
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        am?.getMemoryInfo(memInfo)
-        val totalMb = (memInfo.totalMem / (1024f * 1024f)).coerceAtLeast(1f)
-        val usedMb = ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f)).coerceAtLeast(0f)
+        val gotMem = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.getMemoryInfo(memInfo)
+            memInfo.totalMem > 0L
+        }.getOrDefault(false)
+        val totalMb = if (gotMem) (memInfo.totalMem / (1024f * 1024f)).coerceAtLeast(1f) else 4096f
+        val usedMb = if (gotMem) ((memInfo.totalMem - memInfo.availMem) / (1024f * 1024f)).coerceAtLeast(0f) else 1536f
         val rt = Runtime.getRuntime()
         val appHeapMb = ((rt.totalMemory() - rt.freeMemory()) / (1024f * 1024f)).coerceAtLeast(0f)
         return Triple(usedMb, appHeapMb, totalMb)
     }
 
-    fun readTrafficBytes(): Pair<Long, Long> {
+    fun readTrafficBytes(): Pair<Long, Long> = runCatching {
         val rx = TrafficStats.getTotalRxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it }
         val tx = TrafficStats.getTotalTxBytes().let { if (it == TrafficStats.UNSUPPORTED.toLong()) 0L else it }
-        return rx to tx
-    }
+        rx to tx
+    }.getOrDefault(0L to 0L)
 
     fun readAppCpuLoadPct(): Float {
         return runCatching {
@@ -325,24 +333,28 @@ class AndroidSystemBridge(private val context: Context) {
     // ---- Real Filesystem Browsing & Full File Operations ----
     fun defaultRealRoots(includeSystemRoot: Boolean = false): List<Pair<String, String>> {
         val list = mutableListOf<Pair<String, String>>()
-        val sdcard = Environment.getExternalStorageDirectory()
-        if (sdcard.exists() && sdcard.canRead()) {
-            list.add("Interno" to sdcard.absolutePath)
-            listOf(
-                "Download" to Environment.DIRECTORY_DOWNLOADS,
-                "DCIM" to Environment.DIRECTORY_DCIM,
-                "Pictures" to Environment.DIRECTORY_PICTURES,
-                "Movies" to Environment.DIRECTORY_MOVIES,
-                "Documents" to Environment.DIRECTORY_DOCUMENTS,
-                "Music" to Environment.DIRECTORY_MUSIC
-            ).forEach { (label, dirName) ->
-                val dir = Environment.getExternalStoragePublicDirectory(dirName)
-                if (dir.exists() && dir.canRead()) list.add(label to dir.absolutePath)
+        runCatching {
+            val sdcard = Environment.getExternalStorageDirectory()
+            if (sdcard.exists() && sdcard.canRead()) {
+                list.add("Interno" to sdcard.absolutePath)
+                listOf(
+                    "Download" to Environment.DIRECTORY_DOWNLOADS,
+                    "DCIM" to Environment.DIRECTORY_DCIM,
+                    "Pictures" to Environment.DIRECTORY_PICTURES,
+                    "Movies" to Environment.DIRECTORY_MOVIES,
+                    "Documents" to Environment.DIRECTORY_DOCUMENTS,
+                    "Music" to Environment.DIRECTORY_MUSIC
+                ).forEach { (label, dirName) ->
+                    runCatching {
+                        val dir = Environment.getExternalStoragePublicDirectory(dirName)
+                        if (dir.exists() && dir.canRead()) list.add(label to dir.absolutePath)
+                    }
+                }
             }
         }
         list.add("App" to context.filesDir.absolutePath)
         list.add("Rootfs" to context.noBackupFilesDir.absolutePath)
-        context.getExternalFilesDir(null)?.let { list.add("Ext app" to it.absolutePath) }
+        runCatching { context.getExternalFilesDir(null)?.let { list.add("Ext app" to it.absolutePath) } }
         if (includeSystemRoot) list.add("/" to "/")
         return list
     }
@@ -876,7 +888,16 @@ class AndroidSystemBridge(private val context: Context) {
 
     fun loadCustomWallpaperBitmap(): Bitmap? {
         if (!wallpaperFile.exists()) return null
-        return runCatching { BitmapFactory.decodeFile(wallpaperFile.absolutePath) }.getOrNull()
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(wallpaperFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val maxDim = 1600
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(wallpaperFile.absolutePath, opts)
+        }.getOrNull()
     }
 
     fun clearCustomWallpaper() {

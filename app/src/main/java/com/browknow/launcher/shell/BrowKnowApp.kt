@@ -210,9 +210,13 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
         if (!state.onboardingVisible) {
             if (!runtimeRequestedOnStart) {
                 runtimeRequestedOnStart = true
-                val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
+                val missing = runCatching { PermissionAudit.runtimePermissionsToRequest(ctx) }.getOrDefault(emptyArray())
                 if (missing.isNotEmpty()) {
-                    runtimePermLauncher.launch(missing)
+                    runCatching { runtimePermLauncher.launch(missing) }
+                        .onFailure {
+                            runtimeFlowDone = true
+                            vm.refreshPermissionsAudit()
+                        }
                 } else {
                     runtimeFlowDone = true
                 }
@@ -499,8 +503,14 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                 StartupPermissionsOverlay(
                                     permissions = state.permissions,
                                     onRequestRuntimeAgain = {
-                                        val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
-                                        if (missing.isNotEmpty()) runtimePermLauncher.launch(missing)
+                                        val missing = runCatching { PermissionAudit.runtimePermissionsToRequest(ctx) }.getOrDefault(emptyArray())
+                                        if (missing.isNotEmpty()) {
+                                            runCatching { runtimePermLauncher.launch(missing) }
+                                                .onFailure {
+                                                    runtimeFlowDone = true
+                                                    vm.refreshPermissionsAudit()
+                                                }
+                                        }
                                     },
                                     onRefresh = vm::refreshPermissionsAudit,
                                     onDismiss = { startupPermDismissed = true }
@@ -512,10 +522,14 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                     state = state,
                                     onStepChange = vm::setOnboardingStep,
                                     onRequestRuntimePerms = {
-                                        val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
+                                        val missing = runCatching { PermissionAudit.runtimePermissionsToRequest(ctx) }.getOrDefault(emptyArray())
                                         if (missing.isNotEmpty()) {
                                             runtimeRequestedOnStart = true
-                                            runtimePermLauncher.launch(missing)
+                                            runCatching { runtimePermLauncher.launch(missing) }
+                                                .onFailure {
+                                                    runtimeFlowDone = true
+                                                    vm.refreshPermissionsAudit()
+                                                }
                                         }
                                     },
                                     onRefreshPerms = vm::refreshPermissionsAudit,

@@ -237,6 +237,7 @@ fun SquircleAppIcon(
             ) {
                 // Subtle specular sheen top arc
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.minDimension <= 1f) return@Canvas
                     drawOval(
                         color = Color.White.copy(alpha = 0.14f),
                         topLeft = Offset(-size.width * 0.15f, -size.height * 0.35f),
@@ -337,9 +338,11 @@ fun CoreGauge(
 
     Box(modifier = modifier.size(sizeDp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (size.minDimension <= 1f) return@Canvas
             val strokeW = size.minDimension * 0.085f
             val inset = strokeW * 0.9f
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            if (arcSize.minDimension <= 1f) return@Canvas
 
             // Outer track
             drawArc(

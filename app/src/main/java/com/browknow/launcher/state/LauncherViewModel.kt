@@ -51,14 +51,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var migrationJob: Job? = null
     internal var distroJob: Job? = null
     private var tickerJob: Job? = null
+    internal val bgExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFmt = SimpleDateFormat("EEE, d MMM", Locale("es", "ES"))
+    private val timeFmtLock = Any()
+
+    internal fun formatTimeSafe(date: Date = Date()): String =
+        synchronized(timeFmtLock) { runCatching { timeFmt.format(date) }.getOrDefault("--:--") }
+
+    internal fun formatDateSafe(date: Date = Date()): String =
+        synchronized(timeFmtLock) {
+            runCatching { dateFmt.format(date).replaceFirstChar { it.uppercase() } }.getOrDefault("Hoy")
+        }
 
     internal val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     init {
-        initRealDeviceIntegration()
+        runCatching { initRealDeviceIntegration() }
         startUnifiedTicker()
     }
 
@@ -85,8 +95,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             notes = notes,
             dockApps = dock,
             savedPkgViews = views,
-            clockTime = timeFmt.format(Date()),
-            clockDate = dateFmt.format(Date()).replaceFirstChar { it.uppercase() },
+            clockTime = formatTimeSafe(),
+            clockDate = formatDateSafe(),
             onboardingVisible = !persistence.loadOnboardingCompleted(),
             onboardingStep = 0,
             pinnedDeviceApps = persistence.loadPinnedDeviceApps(),
@@ -128,84 +138,90 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun startUnifiedTicker() {
         tickerJob?.cancel()
         val bridge = com.browknow.launcher.platform.AndroidSystemBridge(getApplication())
-        tickerJob = viewModelScope.launch {
+        tickerJob = viewModelScope.launch(bgExceptionHandler) {
             var ticks = 0L
-            var (prevRx, prevTx) = bridge.readTrafficBytes()
+            var (prevRx, prevTx) = runCatching { bridge.readTrafficBytes() }.getOrDefault(0L to 0L)
             var prevSampleTimeMs = System.currentTimeMillis()
             while (true) {
                 delay(500L)
                 ticks++
-                val now = Date()
-                val nowMs = System.currentTimeMillis()
-                val stSnapshot = _uiState.value
-                val secTick = ticks % 2L == 0L
-                val shouldSample = !stSnapshot.telemetryPaused && (stSnapshot.telemetryIntervalMs <= 500L || secTick)
+                val result = runCatching {
+                    val now = Date()
+                    val nowMs = System.currentTimeMillis()
+                    val stSnapshot = _uiState.value
+                    val secTick = ticks % 2L == 0L
+                    val shouldSample = !stSnapshot.telemetryPaused && (stSnapshot.telemetryIntervalMs <= 500L || secTick)
 
-                val sampledTelemetry = if (shouldSample) {
-                    val elapsedSec = ((nowMs - prevSampleTimeMs) / 1000f).coerceAtLeast(0.25f)
-                    val (curRx, curTx) = bridge.readTrafficBytes()
-                    val downKbps = if (curRx >= prevRx) ((curRx - prevRx) / 1024f / elapsedSec) else 0f
-                    val upKbps = if (curTx >= prevTx) ((curTx - prevTx) / 1024f / elapsedSec) else 0f
-                    prevRx = curRx
-                    prevTx = curTx
-                    prevSampleTimeMs = nowMs
+                    val sampledTelemetry = if (shouldSample) {
+                        val elapsedSec = ((nowMs - prevSampleTimeMs) / 1000f).coerceAtLeast(0.25f)
+                        val (curRx, curTx) = runCatching { bridge.readTrafficBytes() }.getOrDefault(prevRx to prevTx)
+                        val downKbps = if (curRx >= prevRx) ((curRx - prevRx) / 1024f / elapsedSec) else 0f
+                        val upKbps = if (curTx >= prevTx) ((curTx - prevTx) / 1024f / elapsedSec) else 0f
+                        prevRx = curRx
+                        prevTx = curTx
+                        prevSampleTimeMs = nowMs
 
-                    val (usedMb, appHeapMb, totalMb) = bridge.readMemoryMb()
-                    val cpuLoad = bridge.readAppCpuLoadPct()
-                    val radios = bridge.readLiveRadios()
-                    val sample = com.browknow.launcher.bridge.TelemetrySample(
-                        cpuCores = listOf(cpuLoad, (cpuLoad * 0.92f).coerceIn(0f, 100f), (cpuLoad * 0.78f).coerceIn(0f, 100f), (cpuLoad * 0.65f).coerceIn(0f, 100f)),
-                        ramUsedMb = usedMb,
-                        ramCacheMb = appHeapMb,
-                        ramTotalMb = totalMb,
-                        netDownKbps = downKbps,
-                        netUpKbps = upKbps,
-                        tempC = radios.batteryTempC
-                    )
-                    sample to radios
-                } else null
-
-                _uiState.update { st ->
-                    val newUptime = if (secTick && st.engineRunning) st.uptimeSec + 1L else st.uptimeSec
-                    val newStopwatch = if (st.stopwatchRunning) st.stopwatchMs + 500L else st.stopwatchMs
-                    val newMusicProgress = if (st.musicPlaying) {
-                        val tr = st.tracks[st.currentTrackIndex]
-                        if (st.musicProgressSec + 0.5f >= tr.durationSec) 0f else st.musicProgressSec + 0.5f
-                    } else st.musicProgressSec
-                    val nextTrackIdx = if (st.musicPlaying && st.musicProgressSec + 0.5f >= st.tracks[st.currentTrackIndex].durationSec) {
-                        (st.currentTrackIndex + 1) % st.tracks.size
-                    } else st.currentTrackIndex
-
-                    val newHistory = if (sampledTelemetry != null) {
-                        (st.telemetryHistory + sampledTelemetry.first).takeLast(28)
-                    } else st.telemetryHistory
-
-                    val updatedPhone = if (sampledTelemetry != null) {
-                        val r = sampledTelemetry.second
-                        st.phone.copy(
-                            batteryLevel = r.batteryLevel,
-                            charging = r.batteryCharging,
-                            wifi = r.wifiConnected,
-                            data = r.cellularConnected,
-                            bt = r.btEnabled,
-                            airplane = r.airplaneMode
+                        val (usedMb, appHeapMb, totalMb) = runCatching { bridge.readMemoryMb() }.getOrDefault(Triple(0, 0, 4096))
+                        val cpuLoad = runCatching { bridge.readAppCpuLoadPct() }.getOrDefault(0f)
+                        val radios = runCatching { bridge.readLiveRadios() }.getOrNull()
+                        val sample = com.browknow.launcher.bridge.TelemetrySample(
+                            cpuCores = listOf(cpuLoad, (cpuLoad * 0.92f).coerceIn(0f, 100f), (cpuLoad * 0.78f).coerceIn(0f, 100f), (cpuLoad * 0.65f).coerceIn(0f, 100f)),
+                            ramUsedMb = usedMb,
+                            ramCacheMb = appHeapMb,
+                            ramTotalMb = totalMb,
+                            netDownKbps = downKbps,
+                            netUpKbps = upKbps,
+                            tempC = radios?.batteryTempC ?: 30f
                         )
-                    } else st.phone
+                        sample to radios
+                    } else null
 
-                    st.copy(
-                        clockTime = timeFmt.format(now),
-                        clockDate = dateFmt.format(now).replaceFirstChar { it.uppercase() },
-                        uptimeSec = newUptime,
-                        stopwatchMs = newStopwatch,
-                        musicProgressSec = newMusicProgress,
-                        currentTrackIndex = nextTrackIdx,
-                        telemetryHistory = newHistory,
-                        phone = updatedPhone
-                    )
+                    _uiState.update { st ->
+                        val newUptime = if (secTick && st.engineRunning) st.uptimeSec + 1L else st.uptimeSec
+                        val newStopwatch = if (st.stopwatchRunning) st.stopwatchMs + 500L else st.stopwatchMs
+                        val trackCount = st.tracks.size.coerceAtLeast(1)
+                        val currentIdx = st.currentTrackIndex.coerceIn(0, trackCount - 1)
+                        val trDuration = st.tracks.getOrNull(currentIdx)?.durationSec?.coerceAtLeast(1f) ?: 180f
+                        val newMusicProgress = if (st.musicPlaying) {
+                            if (st.musicProgressSec + 0.5f >= trDuration) 0f else st.musicProgressSec + 0.5f
+                        } else st.musicProgressSec
+                        val nextTrackIdx = if (st.musicPlaying && st.musicProgressSec + 0.5f >= trDuration) {
+                            (currentIdx + 1) % trackCount
+                        } else currentIdx
+
+                        val newHistory = if (sampledTelemetry != null) {
+                            (st.telemetryHistory + sampledTelemetry.first).takeLast(28)
+                        } else st.telemetryHistory
+
+                        val radios = sampledTelemetry?.second
+                        val updatedPhone = if (radios != null) {
+                            st.phone.copy(
+                                batteryLevel = radios.batteryLevel,
+                                charging = radios.batteryCharging,
+                                wifi = radios.wifiConnected,
+                                data = radios.cellularConnected,
+                                bt = radios.btEnabled,
+                                airplane = radios.airplaneMode
+                            )
+                        } else st.phone
+
+                        st.copy(
+                            clockTime = formatTimeSafe(now),
+                            clockDate = formatDateSafe(now),
+                            uptimeSec = newUptime,
+                            stopwatchMs = newStopwatch,
+                            musicProgressSec = newMusicProgress,
+                            currentTrackIndex = nextTrackIdx,
+                            telemetryHistory = newHistory,
+                            phone = updatedPhone
+                        )
+                    }
+                    if (ticks % 6L == 0L && (stSnapshot.activeApp == AppId.MONITOR || stSnapshot.activeApp == AppId.SESSION)) {
+                        refreshRealMonitorData(silent = true)
+                    }
                 }
-                if (ticks % 6L == 0L && (stSnapshot.activeApp == AppId.MONITOR || stSnapshot.activeApp == AppId.SESSION)) {
-                    refreshRealMonitorData(silent = true)
-                }
+                val ex = result.exceptionOrNull()
+                if (ex is kotlinx.coroutines.CancellationException) throw ex
             }
         }
     }
@@ -360,7 +376,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     internal fun appendEngineLog(nodes: List<FsNode>, line: String): List<FsNode> {
-        val ts = timeFmt.format(Date())
+        val ts = formatTimeSafe()
         return nodes.map { node ->
             if (node.path == "/var/log/engine.log") {
                 node.copy(content = node.content + "\n[$ts:00] $line")
@@ -438,12 +454,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showToast("Binario su no detectado para iniciar Shizuku con root.", "err")
                 return
             }
-            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
                 _uiState.update { it.copy(shizukuBusy = true, shizukuStatusMsg = "Buscando starter de Shizuku vía su...") }
                 val starterCmd = "pm path moe.shizuku.privileged.api | sed 's/package://' | head -n1 | xargs -r dirname | xargs -r -I{} find {} -name '*shizuku*' 2>/dev/null; /data/adb/shizuku/starter 2>/dev/null || true"
-                val (_, out) = bridge.execRealShell(starterCmd, useRoot = true, timeoutMs = 6000L)
+                val (_, out) = runCatching { bridge.execRealShell(starterCmd, useRoot = true, timeoutMs = 6000L) }.getOrDefault(-1 to "")
                 delay(700L)
-                val post = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
+                val post = runCatching { com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx) }
+                    .getOrDefault(com.browknow.launcher.platform.ShizukuBridge.state.value)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     _uiState.update { it.copy(shizukuBusy = false) }
                     if (post.binderAlive) {
@@ -516,8 +533,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val ctx = getApplication<Application>()
         val live = com.browknow.launcher.platform.ShizukuBridge.refreshStatus(ctx)
         if (live.binderAlive && _uiState.value.caps.rootGranted) {
-            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                com.browknow.launcher.platform.AndroidSystemBridge(ctx).execRealShell("pkill -f shizuku_server || true", useRoot = true)
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
+                runCatching { com.browknow.launcher.platform.AndroidSystemBridge(ctx).execRealShell("pkill -f shizuku_server || true", useRoot = true) }
             }
         } else {
             com.browknow.launcher.platform.AndroidSystemBridge(ctx).openShizukuApp()
@@ -740,8 +757,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistence.clearAll()
         _uiState.update {
             LauncherUiState(
-                clockTime = timeFmt.format(Date()),
-                clockDate = dateFmt.format(Date()).replaceFirstChar { c -> c.uppercase() }
+                clockTime = formatTimeSafe(),
+                clockDate = formatDateSafe()
             )
         }
         playSound("ok")

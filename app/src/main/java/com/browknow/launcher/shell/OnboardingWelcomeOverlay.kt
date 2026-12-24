@@ -146,6 +146,7 @@ fun OnboardingWelcomeOverlay(
     ) {
         // Atmospheric animated backdrop matching BrowKnow petrol/cyan/emerald/debian palette
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (size.minDimension <= 1f) return@Canvas
             drawRect(
                 brush = Brush.verticalGradient(
                     listOf(Color(0xFF040D12), BkS0, Color(0xFF06151B))

@@ -47,7 +47,9 @@ object PermissionAudit {
             add(Manifest.permission.CAMERA)
         }
         return required.filter { perm ->
-            ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+            runCatching {
+                ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
         }.toTypedArray()
     }
 
@@ -55,25 +57,29 @@ object PermissionAudit {
         val pkg = context.packageName
         val pkgUri = Uri.parse("package:$pkg")
 
-        val isHome = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
-        } else {
-            val res = context.packageManager.resolveActivity(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
-                PackageManager.MATCH_DEFAULT_ONLY
-            )
-            res?.activityInfo?.packageName == pkg
-        }
+        val isHome = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+            } else {
+                val res = context.packageManager.resolveActivity(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    PackageManager.MATCH_DEFAULT_ONLY
+                )
+                res?.activityInfo?.packageName == pkg
+            }
+        }.getOrDefault(false)
 
-        val writeSettings = Settings.System.canWrite(context)
-        val overlay = Settings.canDrawOverlays(context)
-        val dndAccess = (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).isNotificationPolicyAccessGranted
+        val writeSettings = runCatching { Settings.System.canWrite(context) }.getOrDefault(false)
+        val overlay = runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
+        val dndAccess = runCatching {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.isNotificationPolicyAccessGranted == true
+        }.getOrDefault(false)
         val installUnknown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         } else true
 
         val usageStats = runCatching {
-            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return@runCatching false
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), pkg)
             } else {
@@ -83,34 +89,48 @@ object PermissionAudit {
             mode == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
 
-        val notifListener = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-            ?.contains(pkg) == true
+        val notifListener = runCatching {
+            Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+                ?.contains(pkg) == true
+        }.getOrDefault(false)
 
         val postNotif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            runCatching {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
         } else true
 
-        val location = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val location = runCatching {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
 
         val btConnect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            runCatching {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
         } else true
 
-        val camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val camera = runCatching {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
 
-        val allFilesAccess = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
+        val allFilesAccess = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            }
+        }.getOrDefault(false)
 
-        val mediaReadGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
-        } else {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
+        val mediaReadGranted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+            } else {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+            }
+        }.getOrDefault(false)
 
         val allFilesIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
@@ -118,6 +138,14 @@ object PermissionAudit {
             }.getOrElse { Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION) }
         } else {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+        }
+
+        val homeRoleIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                context.getSystemService(RoleManager::class.java)?.createRequestRoleIntent(RoleManager.ROLE_HOME)
+            }.getOrNull() ?: Intent(Settings.ACTION_HOME_SETTINGS)
+        } else {
+            Intent(Settings.ACTION_HOME_SETTINGS)
         }
 
         val fgsRunning = RealNotificationBus.serviceRunning.value
@@ -145,10 +173,7 @@ object PermissionAudit {
                 permissionName = "RoleManager.ROLE_HOME",
                 granted = isHome,
                 description = "Permite que BrowKnow sea tu pantalla de inicio real al pulsar Home.",
-                settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.getSystemService(RoleManager::class.java)?.createRequestRoleIntent(RoleManager.ROLE_HOME)
-                        ?: Intent(Settings.ACTION_HOME_SETTINGS)
-                } else Intent(Settings.ACTION_HOME_SETTINGS)
+                settingsIntent = homeRoleIntent
             ),
             PermissionStatusItem(
                 id = "write_settings",

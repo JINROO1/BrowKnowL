@@ -21,18 +21,18 @@ fun LauncherViewModel.initRealDeviceIntegration() {
     val bridge = AndroidSystemBridge(ctx)
 
     // Observe real device notifications & foreground service state
-    viewModelScope.launch {
+    viewModelScope.launch(bgExceptionHandler) {
         RealNotificationBus.notifications.collect { list ->
             _uiState.update { it.copy(realNotifications = list) }
         }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(bgExceptionHandler) {
         RealNotificationBus.serviceRunning.collect { running ->
             _uiState.update { it.copy(fgsRunning = running) }
             refreshPermissionsAudit()
         }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(bgExceptionHandler) {
         RealNotificationBus.listenerConnected.collect { connected ->
             _uiState.update { it.copy(notifListenerConnected = connected) }
             refreshPermissionsAudit()
@@ -41,7 +41,7 @@ fun LauncherViewModel.initRealDeviceIntegration() {
 
     // Initialize real Shizuku SDK binder & permission listener
     runCatching { com.browknow.launcher.platform.ShizukuBridge.init(ctx) }
-    viewModelScope.launch {
+    viewModelScope.launch(bgExceptionHandler) {
         com.browknow.launcher.platform.ShizukuBridge.state.collect { shz ->
             updateCaps {
                 it.copy(
@@ -61,37 +61,44 @@ fun LauncherViewModel.initRealDeviceIntegration() {
     }
 
     // Load saved widgets and custom wallpaper
-    val savedWidgets = persistence.loadWidgets() ?: DefaultWidgets.list()
+    val savedWidgets = runCatching { persistence.loadWidgets() }.getOrNull() ?: DefaultWidgets.list()
     _uiState.update { it.copy(widgets = savedWidgets) }
 
-    viewModelScope.launch(Dispatchers.IO) {
-        val snap = bridge.probeDevice()
-        val apps = bridge.loadInstalledApps()
-        val recents = bridge.readRecentUsageApps(apps)
-        val roots = bridge.defaultRealRoots(includeSystemRoot = snap.rootSuPath != null)
-        val initialPath = roots.firstOrNull()?.second ?: com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx)
-        val (readable, nodes) = bridge.listRealDirectory(initialPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = snap.rootSuPath != null)
-        val customBmp = bridge.loadCustomWallpaperBitmap()?.asImageBitmap()
-        val vol = bridge.readSystemVolumeFraction()
-        val perms = PermissionAudit.evaluateAll(ctx)
-        val distroMeta = com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx)
-        val defaultTermCwd = com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx)
-        val realPkgs = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
-        val realProcs = com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(
-            ctx,
-            useRoot = snap.rootSuPath != null && _uiState.value.caps.rootGranted,
-            useShizuku = _uiState.value.caps.shizukuBound
-        )
-        val thermals = com.browknow.launcher.platform.RealMonitorBridge.readThermalZones()
-        val realSvcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val snap = runCatching { bridge.probeDevice() }.getOrNull()
+        val apps = runCatching { bridge.loadInstalledApps() }.getOrDefault(emptyList())
+        val recents = runCatching { bridge.readRecentUsageApps(apps) }.getOrDefault(emptyList())
+        val roots = runCatching { bridge.defaultRealRoots(includeSystemRoot = snap?.rootSuPath != null) }.getOrDefault(emptyList())
+        val defaultTermCwd = runCatching { com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx) }
+            .getOrElse { ctx.filesDir.absolutePath }
+        val initialPath = roots.firstOrNull()?.second ?: defaultTermCwd
+        val (readable, nodes) = runCatching {
+            bridge.listRealDirectory(initialPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = snap?.rootSuPath != null)
+        }.getOrDefault(false to emptyList())
+        val customBmp = runCatching { bridge.loadCustomWallpaperBitmap()?.asImageBitmap() }.getOrNull()
+        val vol = runCatching { bridge.readSystemVolumeFraction() }.getOrDefault(0.5f)
+        val perms = runCatching { PermissionAudit.evaluateAll(ctx) }.getOrDefault(emptyList())
+        val distroMeta = runCatching { com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx) }.getOrNull()
+        val realPkgs = runCatching { com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx) }
+            .getOrElse { _uiState.value.packages }
+        val realProcs = runCatching {
+            com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(
+                ctx,
+                useRoot = snap?.rootSuPath != null && _uiState.value.caps.rootGranted,
+                useShizuku = _uiState.value.caps.shizukuBound
+            )
+        }.getOrDefault(emptyList())
+        val thermals = runCatching { com.browknow.launcher.platform.RealMonitorBridge.readThermalZones() }.getOrDefault(emptyList())
+        val realSvcs = runCatching { com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx) }
+            .getOrElse { _uiState.value.services }
         withContext(Dispatchers.Main) {
             _uiState.update { st ->
                 val initSessions = st.terminalSessions.mapIndexed { idx, s ->
                     if (idx == 0) s.copy(cwd = defaultTermCwd) else s
                 }
                 st.copy(
-                    realDevice = snap,
-                    installedApps = apps,
+                    realDevice = snap ?: st.realDevice,
+                    installedApps = apps.ifEmpty { st.installedApps },
                     realRecentApps = recents,
                     realFsRoots = roots,
                     realFsPath = initialPath,
@@ -101,30 +108,34 @@ fun LauncherViewModel.initRealDeviceIntegration() {
                     terminalCwd = defaultTermCwd,
                     terminalSessions = initSessions,
                     customWallpaperBitmap = customBmp,
-                    permissions = perms,
+                    permissions = perms.ifEmpty { st.permissions },
                     packages = realPkgs,
                     processes = realProcs.ifEmpty { st.processes },
                     thermalZones = thermals,
                     services = realSvcs,
-                    phone = st.phone.copy(
-                        batteryLevel = snap.batteryLevel,
-                        charging = snap.batteryCharging,
-                        wifi = snap.wifiConnected,
-                        data = snap.cellularConnected,
-                        bt = snap.btEnabled,
-                        airplane = snap.airplaneMode,
-                        volume = vol
-                    ),
-                    caps = st.caps.copy(
-                        api = snap.mappedApi,
-                        abi = snap.abi,
-                        pageSize = snap.pageSize,
-                        rootPresent = snap.rootSuPath != null,
-                        shizukuInstalled = snap.shizukuInstalled,
-                        usernsProbe = snap.usernsProbe,
-                        userns = snap.usernsProbe == UserNsProbe.PRESENT,
-                        selinux = snap.selinux
-                    )
+                    phone = if (snap != null) {
+                        st.phone.copy(
+                            batteryLevel = snap.batteryLevel,
+                            charging = snap.batteryCharging,
+                            wifi = snap.wifiConnected,
+                            data = snap.cellularConnected,
+                            bt = snap.btEnabled,
+                            airplane = snap.airplaneMode,
+                            volume = vol
+                        )
+                    } else st.phone.copy(volume = vol),
+                    caps = if (snap != null) {
+                        st.caps.copy(
+                            api = snap.mappedApi,
+                            abi = snap.abi,
+                            pageSize = snap.pageSize,
+                            rootPresent = snap.rootSuPath != null,
+                            shizukuInstalled = snap.shizukuInstalled,
+                            usernsProbe = snap.usernsProbe,
+                            userns = snap.usernsProbe == UserNsProbe.PRESENT,
+                            selinux = snap.selinux
+                        )
+                    } else st.caps
                 )
             }
         }
@@ -136,10 +147,13 @@ fun LauncherViewModel.refreshRealMonitorData(silent: Boolean = false) {
     val st = _uiState.value
     val useRoot = st.caps.rootPresent && st.caps.rootGranted
     val useShizuku = st.caps.shizukuRunning && st.caps.shizukuBound
-    viewModelScope.launch(Dispatchers.IO) {
-        val procs = com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(ctx, useRoot, useShizuku)
-        val thermals = com.browknow.launcher.platform.RealMonitorBridge.readThermalZones()
-        val svcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val procs = runCatching { com.browknow.launcher.platform.RealMonitorBridge.readRealProcesses(ctx, useRoot, useShizuku) }
+            .getOrDefault(emptyList())
+        val thermals = runCatching { com.browknow.launcher.platform.RealMonitorBridge.readThermalZones() }
+            .getOrDefault(emptyList())
+        val svcs = runCatching { com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx) }
+            .getOrElse { st.services }
         withContext(Dispatchers.Main) {
             _uiState.update { cur ->
                 cur.copy(
@@ -156,21 +170,24 @@ fun LauncherViewModel.refreshRealMonitorData(silent: Boolean = false) {
 fun LauncherViewModel.refreshRealPackages(runAptUpdate: Boolean = false) {
     val ctx = getApplication<android.app.Application>()
     if (_uiState.value.aptBusy) return
-    viewModelScope.launch(Dispatchers.IO) {
-        if (runAptUpdate && com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx)) {
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        if (runAptUpdate && runCatching { com.browknow.launcher.platform.AptPackageManager.isRootfsReady(ctx) }.getOrDefault(false)) {
             _uiState.update { it.copy(aptBusy = true, aptLog = listOf("$ apt-get update")) }
-            val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
-                ctx,
-                _uiState.value.config.aptMirror,
-                "apt-get update"
-            ) { line ->
-                _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
-            }
+            val (code, msg) = runCatching {
+                com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+                    ctx,
+                    _uiState.value.config.aptMirror,
+                    "apt-get update"
+                ) { line ->
+                    _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+                }
+            }.getOrElse { -1 to (it.message ?: "Error en apt-get update") }
             withContext(Dispatchers.Main) {
                 showToast(msg, if (code == 0) "ok" else "err")
             }
         }
-        val pkgs = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        val pkgs = runCatching { com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx) }
+            .getOrElse { _uiState.value.packages }
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(packages = pkgs, aptBusy = false) }
         }
@@ -180,46 +197,59 @@ fun LauncherViewModel.refreshRealPackages(runAptUpdate: Boolean = false) {
 fun LauncherViewModel.refreshRealDevice() {
     val ctx = getApplication<android.app.Application>()
     val bridge = AndroidSystemBridge(ctx)
-    viewModelScope.launch(Dispatchers.IO) {
-        val snap = bridge.probeDevice()
-        val apps = bridge.loadInstalledApps()
-        val recents = bridge.readRecentUsageApps(apps)
-        val perms = PermissionAudit.evaluateAll(ctx)
-        val roots = bridge.defaultRealRoots(includeSystemRoot = _uiState.value.caps.rootGranted || snap.rootSuPath != null)
-        val curPath = _uiState.value.realFsPath.ifBlank { roots.firstOrNull()?.second ?: com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx) }
-        val (readable, nodes) = bridge.listRealDirectory(curPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = _uiState.value.caps.rootGranted)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val snap = runCatching { bridge.probeDevice() }.getOrNull()
+        val apps = runCatching { bridge.loadInstalledApps() }.getOrDefault(emptyList())
+        val recents = runCatching { bridge.readRecentUsageApps(apps) }.getOrDefault(emptyList())
+        val perms = runCatching { PermissionAudit.evaluateAll(ctx) }.getOrDefault(emptyList())
+        val roots = runCatching { bridge.defaultRealRoots(includeSystemRoot = _uiState.value.caps.rootGranted || snap?.rootSuPath != null) }
+            .getOrDefault(emptyList())
+        val fallbackPath = runCatching { com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx) }
+            .getOrElse { ctx.filesDir.absolutePath }
+        val curPath = _uiState.value.realFsPath.ifBlank { roots.firstOrNull()?.second ?: fallbackPath }
+        val (readable, nodes) = runCatching {
+            bridge.listRealDirectory(curPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = _uiState.value.caps.rootGranted)
+        }.getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { st ->
                 st.copy(
-                    realDevice = snap,
-                    installedApps = apps,
+                    realDevice = snap ?: st.realDevice,
+                    installedApps = apps.ifEmpty { st.installedApps },
                     realRecentApps = recents,
                     realFsRoots = roots,
                     realFsPath = curPath,
                     realFsNodes = nodes,
                     realFsReadable = readable,
-                    permissions = perms,
-                    phone = st.phone.copy(
-                        batteryLevel = snap.batteryLevel,
-                        charging = snap.batteryCharging,
-                        wifi = snap.wifiConnected,
-                        data = snap.cellularConnected,
-                        bt = snap.btEnabled,
-                        airplane = snap.airplaneMode
-                    ),
-                    caps = st.caps.copy(
-                        api = snap.mappedApi,
-                        abi = snap.abi,
-                        pageSize = snap.pageSize,
-                        rootPresent = snap.rootSuPath != null,
-                        shizukuInstalled = snap.shizukuInstalled,
-                        usernsProbe = snap.usernsProbe,
-                        userns = snap.usernsProbe == UserNsProbe.PRESENT,
-                        selinux = snap.selinux
-                    )
+                    permissions = perms.ifEmpty { st.permissions },
+                    phone = if (snap != null) {
+                        st.phone.copy(
+                            batteryLevel = snap.batteryLevel,
+                            charging = snap.batteryCharging,
+                            wifi = snap.wifiConnected,
+                            data = snap.cellularConnected,
+                            bt = snap.btEnabled,
+                            airplane = snap.airplaneMode
+                        )
+                    } else st.phone,
+                    caps = if (snap != null) {
+                        st.caps.copy(
+                            api = snap.mappedApi,
+                            abi = snap.abi,
+                            pageSize = snap.pageSize,
+                            rootPresent = snap.rootSuPath != null,
+                            shizukuInstalled = snap.shizukuInstalled,
+                            usernsProbe = snap.usernsProbe,
+                            userns = snap.usernsProbe == UserNsProbe.PRESENT,
+                            selinux = snap.selinux
+                        )
+                    } else st.caps
                 )
             }
-            showToast("Dispositivo sondeado: ${snap.deviceModel} · ${apps.size} apps · ${snap.bundledSoLibs.size} lib*.so", "ok")
+            if (snap != null) {
+                showToast("Dispositivo sondeado: ${snap.deviceModel} · ${apps.size} apps · ${snap.bundledSoLibs.size} lib*.so", "ok")
+            } else {
+                showToast("Sondeo parcial completado (${apps.size} apps)", "info")
+            }
         }
     }
 }
@@ -227,9 +257,9 @@ fun LauncherViewModel.refreshRealDevice() {
 fun LauncherViewModel.refreshRealRecents() {
     val ctx = getApplication<android.app.Application>()
     val bridge = AndroidSystemBridge(ctx)
-    viewModelScope.launch(Dispatchers.IO) {
-        val apps = _uiState.value.installedApps.ifEmpty { bridge.loadInstalledApps() }
-        val recents = bridge.readRecentUsageApps(apps)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val apps = _uiState.value.installedApps.ifEmpty { runCatching { bridge.loadInstalledApps() }.getOrDefault(emptyList()) }
+        val recents = runCatching { bridge.readRecentUsageApps(apps) }.getOrDefault(emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(installedApps = apps, realRecentApps = recents) }
         }
@@ -427,7 +457,7 @@ fun LauncherViewModel.saveRealScreenshotBitmap(bmp: android.graphics.Bitmap) {
 
 fun LauncherViewModel.refreshPermissionsAudit() {
     val ctx = getApplication<android.app.Application>()
-    val perms = PermissionAudit.evaluateAll(ctx)
+    val perms = runCatching { PermissionAudit.evaluateAll(ctx) }.getOrNull() ?: return
     _uiState.update { it.copy(permissions = perms) }
 }
 

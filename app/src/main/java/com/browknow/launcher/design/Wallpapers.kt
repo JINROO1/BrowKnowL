@@ -101,6 +101,7 @@ fun BrowKnowWallpaper(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
         drawRect(
             brush = Brush.linearGradient(
