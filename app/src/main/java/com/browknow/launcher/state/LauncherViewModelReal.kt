@@ -270,8 +270,10 @@ fun LauncherViewModel.navigateRealFs(path: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val showHidden = _uiState.value.fsShowHidden
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
-    viewModelScope.launch(Dispatchers.IO) {
-        val (readable, nodes) = bridge.listRealDirectory(path, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (readable, nodes) = runCatching {
+            bridge.listRealDirectory(path, showHidden = showHidden, useRootFallback = useRoot)
+        }.getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsPath = path, realFsNodes = nodes, realFsReadable = readable) }
             if (!readable) showToast("Sin acceso de lectura en $path", "warn")
@@ -291,9 +293,10 @@ fun LauncherViewModel.createRealFolder(name: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.createRealDirectory(parent, name, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.createRealDirectory(parent, name, useRoot = useRoot) }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             if (ok) {
@@ -312,9 +315,10 @@ fun LauncherViewModel.createRealFileNode(name: String, initialText: String = "")
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.createRealFile(parent, name, initialText, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.createRealFile(parent, name, initialText, useRoot = useRoot) }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             showToast(if (ok) "Archivo '$name' creado" else "No se pudo crear '$name'", if (ok) "ok" else "err")
@@ -325,8 +329,8 @@ fun LauncherViewModel.createRealFileNode(name: String, initialText: String = "")
 fun LauncherViewModel.saveRealTextFile(path: String, content: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.writeRealTextFile(path, content, useRoot = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.writeRealTextFile(path, content, useRoot = useRoot) }.getOrDefault(false)
         withContext(Dispatchers.Main) {
             showToast(if (ok) "Guardado en disco" else "Error guardando (sin permiso)", if (ok) "ok" else "err")
         }
@@ -338,9 +342,10 @@ fun LauncherViewModel.renameRealFsNode(path: String, newName: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.renameRealPath(path, newName, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.renameRealPath(path, newName, useRoot = useRoot) }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             showToast(if (ok) "Renombrado a $newName" else "No se pudo renombrar", if (ok) "ok" else "err")
@@ -365,10 +370,13 @@ fun LauncherViewModel.pasteFsClipboard() {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = if (clip.second) bridge.moveRealPath(clip.first, destDir, useRoot = useRoot)
-        else bridge.copyRealPath(clip.first, destDir, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(destDir, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching {
+            if (clip.second) bridge.moveRealPath(clip.first, destDir, useRoot = useRoot)
+            else bridge.copyRealPath(clip.first, destDir, useRoot = useRoot)
+        }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(destDir, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update {
                 it.copy(
@@ -387,9 +395,10 @@ fun LauncherViewModel.chmodRealFsNode(path: String, mode: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.chmodRealPath(path, mode, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.chmodRealPath(path, mode, useRoot = useRoot) }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             showToast(if (ok) "Permisos actualizados: $mode" else "chmod falló (¿falta root?)", if (ok) "ok" else "err")
@@ -402,9 +411,10 @@ fun LauncherViewModel.zipRealFsNode(path: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val showHidden = _uiState.value.fsShowHidden
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
-    viewModelScope.launch(Dispatchers.IO) {
-        val (ok, info) = bridge.compressToZip(path)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (ok, info) = runCatching { bridge.compressToZip(path) }.getOrElse { false to "Error creando ZIP" }
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             showToast(if (ok) "ZIP creado: ${info.substringAfterLast('/')}" else info, if (ok) "ok" else "err")
@@ -417,9 +427,10 @@ fun LauncherViewModel.unzipRealFsNode(path: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val showHidden = _uiState.value.fsShowHidden
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
-    viewModelScope.launch(Dispatchers.IO) {
-        val (ok, info) = bridge.extractZip(path)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (ok, info) = runCatching { bridge.extractZip(path) }.getOrElse { false to "Error extrayendo ZIP" }
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             showToast(if (ok) "Extraído en: ${info.substringAfterLast('/')}" else info, if (ok) "ok" else "err")
@@ -432,9 +443,10 @@ fun LauncherViewModel.deleteRealFsNode(path: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val showHidden = _uiState.value.fsShowHidden
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.deleteRealPath(path, useRoot = useRoot)
-        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.deleteRealPath(path, useRoot = useRoot) }.getOrDefault(false)
+        val (readable, nodes) = runCatching { bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot) }
+            .getOrDefault(false to emptyList())
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             if (ok) showToast("Eliminado del dispositivo", "info")
@@ -446,8 +458,9 @@ fun LauncherViewModel.deleteRealFsNode(path: String) {
 fun LauncherViewModel.saveRealScreenshotBitmap(bmp: android.graphics.Bitmap) {
     val ctx = getApplication<android.app.Application>()
     playSound("shutter")
-    viewModelScope.launch(Dispatchers.IO) {
-        val res = com.browknow.launcher.platform.PublicMediaStore.saveScreenshot(ctx, bmp)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val res = runCatching { com.browknow.launcher.platform.PublicMediaStore.saveScreenshot(ctx, bmp) }
+            .getOrElse { com.browknow.launcher.platform.SavedMediaResult(null, "", false, it.message) }
         withContext(Dispatchers.Main) {
             if (res.ok) showToast("Captura guardada en ${res.displayPath}", "ok")
             else showToast("Error guardando captura: ${res.error}", "err")
@@ -457,8 +470,12 @@ fun LauncherViewModel.saveRealScreenshotBitmap(bmp: android.graphics.Bitmap) {
 
 fun LauncherViewModel.refreshPermissionsAudit() {
     val ctx = getApplication<android.app.Application>()
-    val perms = runCatching { PermissionAudit.evaluateAll(ctx) }.getOrNull() ?: return
-    _uiState.update { it.copy(permissions = perms) }
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val perms = runCatching { PermissionAudit.evaluateAll(ctx) }.getOrNull() ?: return@launch
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(permissions = perms) }
+        }
+    }
 }
 
 fun LauncherViewModel.launchDeviceApp(packageName: String) {
@@ -484,8 +501,8 @@ fun LauncherViewModel.toggleForegroundService() {
 
 fun LauncherViewModel.tryRealRootCheck() {
     val bridge = AndroidSystemBridge(getApplication())
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.checkRootAccess()
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { bridge.checkRootAccess() }.getOrDefault(false)
         withContext(Dispatchers.Main) {
             if (ok) {
                 updateCaps { it.copy(rootPresent = true, rootGranted = true) }
@@ -529,8 +546,9 @@ fun LauncherViewModel.execRealDeviceShell(command: String) {
         return
     }
     val wrapped = "cd ${shellQuote(cwd)} 2>/dev/null; $raw"
-    viewModelScope.launch(Dispatchers.IO) {
-        val (code, out) = bridge.execRealShell(wrapped, useRoot = useRoot, timeoutMs = 8000L)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (code, out) = runCatching { bridge.execRealShell(wrapped, useRoot = useRoot, timeoutMs = 8000L) }
+            .getOrElse { 1 to (it.message ?: "Error ejecutando shell") }
         withContext(Dispatchers.Main) {
             val newLines = out.lines().map {
                 TerminalLine(genId(), it, if (code == 0) "out" else "err")
@@ -547,8 +565,8 @@ private fun shellQuote(s: String): String = "'" + s.replace("'", "'\"'\"'") + "'
 // ---- Wallpaper Actions ----
 fun LauncherViewModel.pickCustomWallpaper(uri: Uri) {
     val bridge = AndroidSystemBridge(getApplication())
-    viewModelScope.launch(Dispatchers.IO) {
-        val bmp = bridge.saveCustomWallpaperFromUri(uri)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val bmp = runCatching { bridge.saveCustomWallpaperFromUri(uri) }.getOrNull()
         withContext(Dispatchers.Main) {
             if (bmp != null) {
                 _uiState.update { it.copy(customWallpaperBitmap = bmp.asImageBitmap()) }
@@ -564,8 +582,8 @@ fun LauncherViewModel.pickCustomWallpaper(uri: Uri) {
 
 fun LauncherViewModel.applyCustomWallpaperToSystem() {
     val bridge = AndroidSystemBridge(getApplication())
-    viewModelScope.launch(Dispatchers.IO) {
-        val bmp = bridge.loadCustomWallpaperBitmap()
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val bmp = runCatching { bridge.loadCustomWallpaperBitmap() }.getOrNull()
         if (bmp == null) {
             withContext(Dispatchers.Main) {
                 if (!bridge.openSystemWallpaperPicker()) {
@@ -574,7 +592,7 @@ fun LauncherViewModel.applyCustomWallpaperToSystem() {
             }
             return@launch
         }
-        val ok = bridge.applyBitmapToSystemWallpaper(bmp)
+        val ok = runCatching { bridge.applyBitmapToSystemWallpaper(bmp) }.getOrDefault(false)
         withContext(Dispatchers.Main) {
             if (ok) showToast("Fondo aplicado al sistema Android", "ok")
             else showToast("No se pudo aplicar al sistema", "err")
@@ -634,8 +652,9 @@ fun LauncherViewModel.resetWidgets() {
 // ---- Real Native proot + Debian Rootfs Actions ----
 fun LauncherViewModel.testProotReal() {
     val ctx = getApplication<android.app.Application>()
-    viewModelScope.launch(Dispatchers.IO) {
-        val (code, out) = com.browknow.launcher.platform.BrowKnowNative.testProotVersion(ctx)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (code, out) = runCatching { com.browknow.launcher.platform.BrowKnowNative.testProotVersion(ctx) }
+            .getOrElse { 126 to (it.message ?: "Error invocando libproot.so") }
         withContext(Dispatchers.Main) {
             val summary = out.lineSequence().firstOrNull() ?: out
             if (code == 0) {
@@ -666,7 +685,7 @@ fun LauncherViewModel.refreshDistroCatalog() {
             )
         )
     }
-    viewModelScope.launch(Dispatchers.IO) {
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
         val result = runCatching { com.browknow.launcher.platform.LinuxDistroManager.fetchCatalog() }
         withContext(Dispatchers.Main) {
             result.onSuccess { list ->
@@ -703,14 +722,16 @@ fun LauncherViewModel.downloadAndInstallDistro(item: com.browknow.launcher.platf
         showToast("Ya hay una descarga o extracción en curso.", "warn")
         return
     }
-    distroJob = viewModelScope.launch(Dispatchers.IO) {
-        val (ok, msg) = com.browknow.launcher.platform.LinuxDistroManager.downloadAndInstall(ctx, item) { prog ->
-            _uiState.update { it.copy(distroInstall = prog) }
-        }
-        val snap = AndroidSystemBridge(ctx).probeDevice()
-        val meta = com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx)
+    distroJob = viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (ok, msg) = runCatching {
+            com.browknow.launcher.platform.LinuxDistroManager.downloadAndInstall(ctx, item) { prog ->
+                _uiState.update { it.copy(distroInstall = prog) }
+            }
+        }.getOrElse { false to (it.message ?: "Error descargando rootfs") }
+        val snap = runCatching { AndroidSystemBridge(ctx).probeDevice() }.getOrNull()
+        val meta = runCatching { com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx) }.getOrNull()
         withContext(Dispatchers.Main) {
-            _uiState.update { it.copy(realDevice = snap, installedDistroMeta = meta) }
+            _uiState.update { it.copy(realDevice = snap ?: it.realDevice, installedDistroMeta = meta) }
             if (ok) {
                 playSound("ok")
                 showToast("${item.label} descargado y verificado", "ok")
@@ -734,13 +755,13 @@ fun LauncherViewModel.removeInstalledRootfs() {
         showToast("Espera o cancela la operación actual.", "warn")
         return
     }
-    viewModelScope.launch(Dispatchers.IO) {
-        val ok = com.browknow.launcher.platform.LinuxDistroManager.deleteInstalledRootfs(ctx)
-        val snap = AndroidSystemBridge(ctx).probeDevice()
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val ok = runCatching { com.browknow.launcher.platform.LinuxDistroManager.deleteInstalledRootfs(ctx) }.getOrDefault(false)
+        val snap = runCatching { AndroidSystemBridge(ctx).probeDevice() }.getOrNull()
         withContext(Dispatchers.Main) {
             _uiState.update {
                 it.copy(
-                    realDevice = snap,
+                    realDevice = snap ?: it.realDevice,
                     installedDistroMeta = null,
                     distroInstall = com.browknow.launcher.platform.DistroInstallState(message = if (ok) "Rootfs eliminado" else "Error eliminando rootfs")
                 )
@@ -757,14 +778,16 @@ fun LauncherViewModel.importRootfsFromUri(uri: Uri) {
         return
     }
     showToast("Extrayendo rootfs local...", "info")
-    distroJob = viewModelScope.launch(Dispatchers.IO) {
-        val (ok, msg) = com.browknow.launcher.platform.BrowKnowNative.importRootfsArchive(ctx, uri) { prog ->
-            _uiState.update { it.copy(distroInstall = prog) }
-        }
-        val snap = AndroidSystemBridge(ctx).probeDevice()
-        val meta = com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx)
+    distroJob = viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (ok, msg) = runCatching {
+            com.browknow.launcher.platform.BrowKnowNative.importRootfsArchive(ctx, uri) { prog ->
+                _uiState.update { it.copy(distroInstall = prog) }
+            }
+        }.getOrElse { false to (it.message ?: "Error importando rootfs") }
+        val snap = runCatching { AndroidSystemBridge(ctx).probeDevice() }.getOrNull()
+        val meta = runCatching { com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx) }.getOrNull()
         withContext(Dispatchers.Main) {
-            _uiState.update { it.copy(realDevice = snap, installedDistroMeta = meta) }
+            _uiState.update { it.copy(realDevice = snap ?: it.realDevice, installedDistroMeta = meta) }
             if (ok) {
                 playSound("ok")
                 showToast("Rootfs local importado correctamente", "ok")
@@ -799,8 +822,9 @@ fun LauncherViewModel.execProotShell(command: String) {
     _uiState.update { st ->
         st.copy(terminalLines = (st.terminalLines + TerminalLine(genId(), "debian(proot)# $clean", "prompt")).takeLast(140))
     }
-    viewModelScope.launch(Dispatchers.IO) {
-        val (code, out) = com.browknow.launcher.platform.BrowKnowNative.execInDebianRootfs(ctx, clean)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (code, out) = runCatching { com.browknow.launcher.platform.BrowKnowNative.execInDebianRootfs(ctx, clean) }
+            .getOrElse { 126 to (it.message ?: "Error ejecutando proot") }
         withContext(Dispatchers.Main) {
             val newLines = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
             _uiState.update { st ->

@@ -1,6 +1,10 @@
 package com.browknow.launcher.shell
 
+import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -55,6 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +138,42 @@ fun OnboardingWelcomeOverlay(
     onFinish: () -> Unit
 ) {
     val c = LocalBrowKnowColors.current
+    val ctx = LocalContext.current
     val step = state.onboardingStep.coerceIn(0, ONBOARDING_STEPS.lastIndex)
+    var rroStatusMsg by remember { mutableStateOf("") }
+
+    val permIntentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { onRefreshPerms() }
+
+    val rroExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            rroStatusMsg = runCatching {
+                com.browknow.launcher.platform.RroModuleInstaller.exportModuleToUri(ctx, uri).second
+            }.getOrElse { it.message ?: "Error exportando ZIP RRO" }
+        }
+    }
+
+    val tarPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportRootfs(uri)
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onPickCustomWallpaper(uri)
+    }
+
+    fun launchPermissionIntentSafe(intent: Intent) {
+        runCatching { permIntentLauncher.launch(intent) }.onFailure {
+            runCatching { ctx.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
     val inf = rememberInfiniteTransition(label = "splash_glow")
     val phase by inf.animateFloat(
         initialValue = 0f,
@@ -250,10 +293,18 @@ fun OnboardingWelcomeOverlay(
                         1 -> OnboardingPermissionsStep(
                             permissions = state.permissions,
                             onRequestRuntimePerms = onRequestRuntimePerms,
-                            onRefreshPerms = onRefreshPerms
+                            onRefreshPerms = onRefreshPerms,
+                            onOpenPermissionIntent = ::launchPermissionIntentSafe
                         )
                         2 -> OnboardingEngineStep(
                             state = state,
+                            rroStatusMsg = rroStatusMsg,
+                            onSetRroStatusMsg = { rroStatusMsg = it },
+                            onExportRroZip = {
+                                runCatching {
+                                    rroExportLauncher.launch(com.browknow.launcher.platform.RroModuleInstaller.MODULE_FILENAME)
+                                }
+                            },
                             onSelectEngine = onSelectEngine,
                             onTryRealRoot = onTryRealRoot,
                             onRevokeRoot = onRevokeRoot,
@@ -269,7 +320,7 @@ fun OnboardingWelcomeOverlay(
                             onRefreshCatalog = onRefreshCatalog,
                             onDownloadDistro = onDownloadDistro,
                             onCancelDistro = onCancelDistro,
-                            onImportRootfs = onImportRootfs,
+                            onPickRootfsArchive = { runCatching { tarPickerLauncher.launch(arrayOf("*/*")) } },
                             onRemoveRootfs = onRemoveRootfs,
                             onTestProot = onTestProot
                         )
@@ -277,7 +328,11 @@ fun OnboardingWelcomeOverlay(
                             state = state,
                             onToggleDark = onToggleDark,
                             onSetWallpaper = onSetWallpaper,
-                            onPickCustomWallpaper = onPickCustomWallpaper,
+                            onPickCustomPhoto = {
+                                runCatching {
+                                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                            },
                             onClearCustomWallpaper = onClearCustomWallpaper,
                             onSetAccent = onSetAccent,
                             onToggleNavThreeButtons = onToggleNavThreeButtons,

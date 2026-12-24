@@ -115,8 +115,9 @@ fun LauncherViewModel.toggleDeviceAppInFolder(folderId: String, packageName: Str
 
 fun LauncherViewModel.exportDeviceAppApk(packageName: String, label: String) {
     val ctx = getApplication<android.app.Application>()
-    viewModelScope.launch(Dispatchers.IO) {
-        val res = AndroidSystemBridge(ctx).exportAppApkToDownloads(packageName, label)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val res = runCatching { AndroidSystemBridge(ctx).exportAppApkToDownloads(packageName, label) }
+            .getOrElse { com.browknow.launcher.platform.SavedMediaResult(null, "", false, it.message) }
         withContext(Dispatchers.Main) {
             if (res.ok) {
                 playSound("ok")

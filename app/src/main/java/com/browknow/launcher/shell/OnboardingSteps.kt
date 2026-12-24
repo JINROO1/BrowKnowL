@@ -1,10 +1,6 @@
 package com.browknow.launcher.shell
 
 import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -84,17 +80,14 @@ import com.browknow.launcher.ui.theme.LocalBrowKnowColors
 fun OnboardingPermissionsStep(
     permissions: List<PermissionStatusItem>,
     onRequestRuntimePerms: () -> Unit,
-    onRefreshPerms: () -> Unit
+    onRefreshPerms: () -> Unit,
+    onOpenPermissionIntent: (Intent) -> Unit
 ) {
     val c = LocalBrowKnowColors.current
-    val ctx = LocalContext.current
-    val intentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { onRefreshPerms() }
 
-    // Automatically prompt runtime permissions once when arriving at this step
+    // Refresh permission states asynchronously once Step 1 settles without mid-transition OS dialog collisions
     LaunchedEffect(Unit) {
-        onRequestRuntimePerms()
+        kotlinx.coroutines.delay(180L)
         onRefreshPerms()
     }
 
@@ -104,9 +97,7 @@ fun OnboardingPermissionsStep(
 
     fun openIntent(item: PermissionStatusItem) {
         val intent = item.settingsIntent ?: return
-        runCatching { intentLauncher.launch(intent) }.onFailure {
-            runCatching { ctx.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
+        onOpenPermissionIntent(intent)
     }
 
     LazyColumn(
@@ -175,6 +166,9 @@ fun OnboardingPermissionsStep(
 @Composable
 fun OnboardingEngineStep(
     state: LauncherUiState,
+    rroStatusMsg: String,
+    onSetRroStatusMsg: (String) -> Unit,
+    onExportRroZip: () -> Unit,
     onSelectEngine: (Engine) -> Unit,
     onTryRealRoot: () -> Unit,
     onRevokeRoot: () -> Unit,
@@ -423,14 +417,6 @@ fun OnboardingEngineStep(
         item {
             val ctx = LocalContext.current
             val rootGranted = caps.rootPresent && caps.rootGranted
-            var statusMsg by remember { mutableStateOf("") }
-            val exportZip = rememberLauncherForActivityResult(
-                ActivityResultContracts.CreateDocument("application/zip")
-            ) { uri ->
-                if (uri != null) {
-                    statusMsg = com.browknow.launcher.platform.RroModuleInstaller.exportModuleToUri(ctx, uri).second
-                }
-            }
             GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -445,18 +431,22 @@ fun OnboardingEngineStep(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                statusMsg = com.browknow.launcher.platform.RroModuleInstaller.installModule(ctx, rootGranted).second
+                                onSetRroStatusMsg(
+                                    runCatching {
+                                        com.browknow.launcher.platform.RroModuleInstaller.installModule(ctx, rootGranted).second
+                                    }.getOrElse { it.message ?: "Error instalando módulo RRO" }
+                                )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk),
                             modifier = Modifier.weight(1f).testTag("onboard_rro_install")
                         ) { Text("Instalar (Root)") }
                         OutlinedButton(
-                            onClick = { exportZip.launch(com.browknow.launcher.platform.RroModuleInstaller.MODULE_FILENAME) },
+                            onClick = onExportRroZip,
                             modifier = Modifier.weight(1f).testTag("onboard_rro_export")
                         ) { Text("Exportar ZIP") }
                     }
-                    if (statusMsg.isNotEmpty()) {
-                        Text(statusMsg, color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                    if (rroStatusMsg.isNotEmpty()) {
+                        Text(rroStatusMsg, color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -470,14 +460,11 @@ fun OnboardingLinuxStep(
     onRefreshCatalog: () -> Unit,
     onDownloadDistro: (DistroCatalogItem) -> Unit,
     onCancelDistro: () -> Unit,
-    onImportRootfs: (Uri) -> Unit,
+    onPickRootfsArchive: () -> Unit,
     onRemoveRootfs: () -> Unit,
     onTestProot: () -> Unit
 ) {
     val c = LocalBrowKnowColors.current
-    val tarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImportRootfs(uri)
-    }
     var selectedId by remember(state.distroCatalog) {
         mutableStateOf(state.distroInstall.selectedId ?: state.distroCatalog.firstOrNull()?.id)
     }
@@ -515,7 +502,7 @@ fun OnboardingLinuxStep(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
-                            onClick = { tarPicker.launch(arrayOf("*/*")) },
+                            onClick = onPickRootfsArchive,
                             enabled = !install.isBusy,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -624,16 +611,13 @@ fun OnboardingStyleStep(
     state: LauncherUiState,
     onToggleDark: (Boolean) -> Unit,
     onSetWallpaper: (WallpaperPreset) -> Unit,
-    onPickCustomWallpaper: (Uri) -> Unit,
+    onPickCustomPhoto: () -> Unit,
     onClearCustomWallpaper: () -> Unit,
     onSetAccent: (AccentPreset) -> Unit,
     onToggleNavThreeButtons: (Boolean) -> Unit,
     onToggleWidgetEnabled: (String, Boolean) -> Unit
 ) {
     val c = LocalBrowKnowColors.current
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onPickCustomWallpaper(uri)
-    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -662,7 +646,7 @@ fun OnboardingStyleStep(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onClick = onPickCustomPhoto,
                             colors = ButtonDefaults.buttonColors(containerColor = BkCyan, contentColor = BkInk),
                             modifier = Modifier.weight(1f)
                         ) {

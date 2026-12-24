@@ -208,6 +208,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
 
     LaunchedEffect(state.onboardingVisible) {
         if (!state.onboardingVisible) {
+            kotlinx.coroutines.delay(250L)
             if (!runtimeRequestedOnStart) {
                 runtimeRequestedOnStart = true
                 val missing = runCatching { PermissionAudit.runtimePermissionsToRequest(ctx) }.getOrDefault(emptyArray())

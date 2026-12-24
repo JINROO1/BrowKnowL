@@ -3,25 +3,28 @@ package com.browknow.launcher
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertNull
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h915dp")
 class UpgradeLaunchRobolectricTest {
 
-    @Before
-    fun seedPreviousVersionState() {
+    private fun seedPreviousVersionState() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val prefs = ctx.getSharedPreferences("browknow_v3_store", Context.MODE_PRIVATE)
         prefs.edit()
@@ -63,8 +66,19 @@ class UpgradeLaunchRobolectricTest {
         largeBmp.recycle()
     }
 
-    @get:Rule
+    private val seedRule = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                seedPreviousVersionState()
+                base.evaluate()
+            }
+        }
+    }
+
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val ruleChain: RuleChain = RuleChain.outerRule(seedRule).around(composeRule)
 
     @Test
     fun `upgrade launch over previous prefs folders widgets wallpaper and overlays does not crash`() {
@@ -76,7 +90,15 @@ class UpgradeLaunchRobolectricTest {
             composeRule.mainClock.advanceTimeBy(1500L)
             composeRule.waitForIdle()
 
+            // Dismiss startup permissions overlay if shown due to missing special perms in Robolectric
+            runCatching {
+                composeRule.onNodeWithTag("startup_perm_continue").performClick()
+                composeRule.waitForIdle()
+            }
+
             composeRule.onNodeWithTag("dock_drawer_button").assertExists()
+            composeRule.onNodeWithTag("home_feed_list")
+                .performScrollToNode(hasTestTag("home_folders_section"))
             composeRule.onNodeWithTag("home_folder_f1").assertExists()
 
             // Open App Drawer and close back
@@ -94,6 +116,14 @@ class UpgradeLaunchRobolectricTest {
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(prevHandler)
         }
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("browknow_v3_store", Context.MODE_PRIVATE).edit().clear().commit()
+        File(ctx.filesDir, "custom_wallpaper.jpg").delete()
+        File(ctx.noBackupFilesDir, "debian-13-arm64").deleteRecursively()
     }
 }
 

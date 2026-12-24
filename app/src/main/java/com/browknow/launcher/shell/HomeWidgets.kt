@@ -222,8 +222,9 @@ private fun RenderHomeWidget(
             }
         }
         HomeWidgetType.STORAGE -> {
-            val total = state.totalStorageGb.coerceAtLeast(1f)
-            val used = state.usedStorageGb.coerceIn(0f, total)
+            val total = state.totalStorageGb.let { if (it.isFinite()) it.coerceAtLeast(1f) else 32f }
+            val used = state.usedStorageGb.let { if (it.isFinite()) it.coerceIn(0f, total) else 0f }
+            val storageFrac = (used / total).let { if (it.isFinite()) it.coerceIn(0.05f, 1f) else 0.05f }
             GlassCard(modifier = modifier.clickable { onOpenApp(AppId.SESSION) }, cornerRadius = 18.dp) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,7 +233,7 @@ private fun RenderHomeWidget(
                         Text(if (state.realDevice != null) "Almacén real" else "Rootfs", color = c.tx2, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     Text("${"%.1f".format(used)} / ${"%.0f".format(total)} GB", color = c.tx, style = MaterialTheme.typography.titleSmall, fontFamily = JetBrainsMonoFontFamily)
-                    LinearProgressIndicator(progress = { (used / total).coerceIn(0.05f, 1f) }, color = BkDebian, trackColor = c.line, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
+                    LinearProgressIndicator(progress = { storageFrac }, color = BkDebian, trackColor = c.line, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
                 }
             }
         }
@@ -258,14 +259,15 @@ private fun RenderHomeWidget(
         }
         HomeWidgetType.BATTERY_RAM -> {
             val real = state.realDevice
-            val ramUsed = real?.ramUsedMb ?: 3200f
-            val ramTot = real?.ramTotalMb ?: 8192f
+            val ramTot = (real?.ramTotalMb ?: 8192f).let { if (it.isFinite()) it.coerceAtLeast(1f) else 8192f }
+            val ramUsed = (real?.ramUsedMb ?: 3200f).let { if (it.isFinite()) it.coerceIn(0f, ramTot) else 3200f }
+            val ramFrac = (ramUsed / ramTot).let { if (it.isFinite()) it.coerceIn(0.05f, 1f) else 0.4f }
             GlassCard(modifier = modifier.clickable { onOpenApp(AppId.MONITOR) }, cornerRadius = 18.dp) {
                 Row(modifier = Modifier.padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Icon(if (state.phone.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.Battery5Bar, contentDescription = null, tint = BkAndroid, modifier = Modifier.size(28.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Batería ${state.phone.batteryLevel}% · RAM ${"%.1f".format(ramUsed / 1024f)}/${"%.1f".format(ramTot / 1024f)} GB", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                        LinearProgressIndicator(progress = { (ramUsed / ramTot).coerceIn(0.05f, 1f) }, color = BkCyan, trackColor = c.line, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
+                        LinearProgressIndicator(progress = { ramFrac }, color = BkCyan, trackColor = c.line, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
                     }
                 }
             }

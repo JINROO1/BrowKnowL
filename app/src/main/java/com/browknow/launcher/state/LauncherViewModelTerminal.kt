@@ -364,8 +364,9 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
             return
         }
         clean == "proot --version" -> {
-            viewModelScope.launch(Dispatchers.IO) {
-                val (code, out) = BrowKnowNative.testProotVersion(ctx)
+            viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+                val (code, out) = runCatching { BrowKnowNative.testProotVersion(ctx) }
+                    .getOrElse { 126 to (it.message ?: "Error invocando libproot.so") }
                 withContext(Dispatchers.Main) {
                     updateSession(sessionId) { s ->
                         val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "ok" else "err") }
@@ -379,8 +380,9 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
             val inner = clean.removePrefix("proot:").trim()
             if (inner.isEmpty()) return
             updateSession(sessionId) { it.copy(running = true) }
-            viewModelScope.launch(Dispatchers.IO) {
-                val (code, out) = BrowKnowNative.execInDebianRootfs(ctx, inner)
+            viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+                val (code, out) = runCatching { BrowKnowNative.execInDebianRootfs(ctx, inner) }
+                    .getOrElse { 126 to (it.message ?: "Error ejecutando proot") }
                 withContext(Dispatchers.Main) {
                     updateSession(sessionId) { s ->
                         val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
@@ -424,8 +426,9 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
 
     if (session.mode == TerminalSessionMode.PROOT) {
         updateSession(sessionId) { it.copy(running = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            val (code, out) = BrowKnowNative.execInDebianRootfs(ctx, clean)
+        viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+            val (code, out) = runCatching { BrowKnowNative.execInDebianRootfs(ctx, clean) }
+                .getOrElse { 126 to (it.message ?: "Error ejecutando proot") }
             withContext(Dispatchers.Main) {
                 updateSession(sessionId) { s ->
                     val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
@@ -449,8 +452,9 @@ private fun LauncherViewModel.runRealShellInSession(
     val safeCwd = "'" + cwd.replace("'", "'\"'\"'") + "'"
     val wrapped = "cd $safeCwd 2>/dev/null; $cmd"
     updateSession(sessionId) { it.copy(running = true) }
-    viewModelScope.launch(Dispatchers.IO) {
-        val (code, out) = bridge.execRealShell(wrapped, useRoot = useRoot, timeoutMs = 12_000L)
+    viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+        val (code, out) = runCatching { bridge.execRealShell(wrapped, useRoot = useRoot, timeoutMs = 12_000L) }
+            .getOrElse { 127 to (it.message ?: "Error ejecutando shell") }
         withContext(Dispatchers.Main) {
             updateSession(sessionId) { s ->
                 val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }

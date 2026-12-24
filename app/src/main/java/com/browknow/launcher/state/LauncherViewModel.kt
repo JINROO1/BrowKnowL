@@ -161,7 +161,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         prevTx = curTx
                         prevSampleTimeMs = nowMs
 
-                        val (usedMb, appHeapMb, totalMb) = runCatching { bridge.readMemoryMb() }.getOrDefault(Triple(0, 0, 4096))
+                        val (usedMb, appHeapMb, totalMb) = runCatching { bridge.readMemoryMb() }.getOrDefault(Triple(0f, 0f, 4096f))
                         val cpuLoad = runCatching { bridge.readAppCpuLoadPct() }.getOrDefault(0f)
                         val radios = runCatching { bridge.readLiveRadios() }.getOrNull()
                         val sample = com.browknow.launcher.bridge.TelemetrySample(
@@ -181,7 +181,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         val newStopwatch = if (st.stopwatchRunning) st.stopwatchMs + 500L else st.stopwatchMs
                         val trackCount = st.tracks.size.coerceAtLeast(1)
                         val currentIdx = st.currentTrackIndex.coerceIn(0, trackCount - 1)
-                        val trDuration = st.tracks.getOrNull(currentIdx)?.durationSec?.coerceAtLeast(1f) ?: 180f
+                        val trDuration = (st.tracks.getOrNull(currentIdx)?.durationSec?.toFloat() ?: 180f).coerceAtLeast(1f)
                         val newMusicProgress = if (st.musicPlaying) {
                             if (st.musicProgressSec + 0.5f >= trDuration) 0f else st.musicProgressSec + 0.5f
                         } else st.musicProgressSec

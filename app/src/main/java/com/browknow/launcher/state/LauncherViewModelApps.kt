@@ -46,7 +46,7 @@ fun LauncherViewModel.requestInstallPackage(name: String) {
         return
     }
 
-    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
         _uiState.update { cur ->
             cur.copy(
                 aptBusy = true,
@@ -54,14 +54,17 @@ fun LauncherViewModel.requestInstallPackage(name: String) {
                 packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.25f) else it }
             )
         }
-        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
-            ctx,
-            st.config.aptMirror,
-            "apt-get update && apt-get install -y ${name.trim()}"
-        ) { line ->
-            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
-        }
-        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        val (code, msg) = runCatching {
+            com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+                ctx,
+                st.config.aptMirror,
+                "apt-get update && apt-get install -y ${name.trim()}"
+            ) { line ->
+                _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+            }
+        }.getOrElse { -1 to (it.message ?: "Error en APT") }
+        val refreshed = runCatching { com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx) }
+            .getOrElse { _uiState.value.packages }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             _uiState.update { cur ->
                 cur.copy(
@@ -103,7 +106,7 @@ fun LauncherViewModel.removePackage(name: String) {
         showToast("Espera a que termine la operación APT actual.", "warn")
         return
     }
-    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
         _uiState.update { cur ->
             cur.copy(
                 aptBusy = true,
@@ -111,14 +114,17 @@ fun LauncherViewModel.removePackage(name: String) {
                 packages = cur.packages.map { if (it.name == name) it.copy(progress = 0.4f) else it }
             )
         }
-        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
-            ctx,
-            st.config.aptMirror,
-            "apt-get remove -y ${name.trim()}"
-        ) { line ->
-            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
-        }
-        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        val (code, msg) = runCatching {
+            com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+                ctx,
+                st.config.aptMirror,
+                "apt-get remove -y ${name.trim()}"
+            ) { line ->
+                _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+            }
+        }.getOrElse { -1 to (it.message ?: "Error en APT") }
+        val refreshed = runCatching { com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx) }
+            .getOrElse { _uiState.value.packages }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             _uiState.update { cur -> cur.copy(aptBusy = false, packages = refreshed) }
             showToast(if (code == 0) "$name desinstalado" else msg, if (code == 0) "info" else "err")
@@ -134,18 +140,21 @@ fun LauncherViewModel.updateAllPackages() {
         return
     }
     if (st.aptBusy) return
-    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
         _uiState.update { cur ->
             cur.copy(aptBusy = true, aptLog = (cur.aptLog + "$ apt-get update && apt-get upgrade -y").takeLast(80))
         }
-        val (code, msg) = com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
-            ctx,
-            st.config.aptMirror,
-            "apt-get update && apt-get upgrade -y"
-        ) { line ->
-            _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
-        }
-        val refreshed = com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx)
+        val (code, msg) = runCatching {
+            com.browknow.launcher.platform.AptPackageManager.runAptStreaming(
+                ctx,
+                st.config.aptMirror,
+                "apt-get update && apt-get upgrade -y"
+            ) { line ->
+                _uiState.update { cur -> cur.copy(aptLog = (cur.aptLog + line).takeLast(80)) }
+            }
+        }.getOrElse { -1 to (it.message ?: "Error en APT") }
+        val refreshed = runCatching { com.browknow.launcher.platform.AptPackageManager.queryPackages(ctx) }
+            .getOrElse { _uiState.value.packages }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             _uiState.update { cur -> cur.copy(aptBusy = false, packages = refreshed) }
             if (code == 0) {
@@ -228,8 +237,9 @@ fun LauncherViewModel.killProcess(pid: Int) {
     val st = _uiState.value
     val useRoot = st.caps.rootPresent && st.caps.rootGranted
     val useShizuku = st.caps.shizukuRunning && st.caps.shizukuBound
-    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val (ok, msg) = com.browknow.launcher.platform.RealMonitorBridge.killProcess(ctx, pid, useRoot, useShizuku)
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
+        val (ok, msg) = runCatching { com.browknow.launcher.platform.RealMonitorBridge.killProcess(ctx, pid, useRoot, useShizuku) }
+            .getOrElse { false to (it.message ?: "Error al terminar proceso") }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             showToast(msg, if (ok) "ok" else "warn")
             if (ok) refreshRealMonitorData(silent = true)
@@ -239,9 +249,11 @@ fun LauncherViewModel.killProcess(pid: Int) {
 
 fun LauncherViewModel.toggleService(id: String, on: Boolean) {
     val ctx = getApplication<android.app.Application>()
-    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val (ok, msg) = com.browknow.launcher.platform.RealMonitorBridge.toggleContainerService(ctx, id, on)
-        val svcs = com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx)
+    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO + bgExceptionHandler) {
+        val (ok, msg) = runCatching { com.browknow.launcher.platform.RealMonitorBridge.toggleContainerService(ctx, id, on) }
+            .getOrElse { false to (it.message ?: "Error alternando servicio") }
+        val svcs = runCatching { com.browknow.launcher.platform.RealMonitorBridge.probeContainerServices(ctx) }
+            .getOrElse { _uiState.value.services }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             _uiState.update { st ->
                 st.copy(

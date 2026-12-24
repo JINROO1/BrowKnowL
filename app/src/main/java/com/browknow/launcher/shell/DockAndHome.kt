@@ -160,7 +160,7 @@ fun HomeSurface(
                 }
             }
             LazyColumn(
-                modifier = Modifier.weight(0.62f).fillMaxHeight(),
+                modifier = Modifier.weight(0.62f).fillMaxHeight().testTag("home_feed_list"),
                 verticalArrangement = Arrangement.spacedBy(m.gap),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
@@ -196,7 +196,7 @@ fun HomeSurface(
         }
     } else if (m.shortHeight) {
         LazyColumn(
-            modifier = modifier.fillMaxSize().then(gestureModifier),
+            modifier = modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
             contentPadding = PaddingValues(horizontal = m.pad, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -238,7 +238,7 @@ fun HomeSurface(
         }
     } else {
         LazyColumn(
-            modifier = modifier.fillMaxSize().then(gestureModifier),
+            modifier = modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
             contentPadding = PaddingValues(horizontal = m.pad, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(m.gap * 1.05f)
         ) {
@@ -409,7 +409,10 @@ private fun FoldersStripSection(
 ) {
     val c = LocalBrowKnowColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_folders_section")
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         folders.forEach { folder ->

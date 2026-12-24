@@ -8,10 +8,31 @@ import com.browknow.launcher.shell.BrowKnowRoot
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installCrashRecorder()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             BrowKnowRoot()
+        }
+    }
+
+    private fun installCrashRecorder() {
+        val current = Thread.getDefaultUncaughtExceptionHandler()
+        if (current is CrashRecorderHandler) return
+        Thread.setDefaultUncaughtExceptionHandler(CrashRecorderHandler(applicationContext.filesDir, current))
+    }
+
+    private class CrashRecorderHandler(
+        private val filesDir: java.io.File,
+        private val previous: Thread.UncaughtExceptionHandler?
+    ) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(t: Thread, e: Throwable) {
+            runCatching {
+                java.io.File(filesDir, "last_crash.txt").writeText(
+                    "Thread: ${t.name}\n${android.util.Log.getStackTraceString(e)}"
+                )
+            }
+            previous?.uncaughtException(t, e)
         }
     }
 }
