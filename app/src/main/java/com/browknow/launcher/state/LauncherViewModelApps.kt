@@ -163,16 +163,27 @@ fun LauncherViewModel.setTelemetryInterval(ms: Long) { _uiState.update { it.copy
 // ---- Terminal ----
 fun LauncherViewModel.submitTerminalCommand(raw: String) {
     val st = _uiState.value
-    val prompt = if (st.privilege.uid == 0) "root@browknow:${st.terminalCwd}# " else "browknow@browknow:${st.terminalCwd}$ "
+    val active = st.activeTerminalSession
+    val prompt = com.browknow.launcher.bridge.formatShortPrompt(
+        if (st.privilege.uid == 0) com.browknow.launcher.bridge.TerminalSessionMode.ROOT else active.mode,
+        active.cwd,
+        st.realDevice?.rootfsPath ?: ""
+    )
     val result = TerminalEngine.execute(raw, st)
     _uiState.update { cur ->
-        val nextHistory = if (raw.isNotBlank()) (cur.terminalHistory + raw.trim()).takeLast(30) else cur.terminalHistory
-        val baseLines = if (result.clear) emptyList() else cur.terminalLines + TerminalLine(genId(), "$prompt$raw", "prompt")
+        val nextHistory = if (raw.isNotBlank()) (active.history.filterNot { it == raw.trim() } + raw.trim()).takeLast(40) else active.history
+        val baseLines = if (result.clear) emptyList() else active.lines + TerminalLine(genId(), "$prompt$raw", "prompt")
         val added = result.lines.map { (text, kind) -> TerminalLine(genId(), text, kind) }
+        val nextLines = (baseLines + added).takeLast(200)
+        val nextCwd = result.newCwd ?: active.cwd
+        val nextSessions = cur.terminalSessions.map { s ->
+            if (s.id == active.id) s.copy(lines = nextLines, history = nextHistory, cwd = nextCwd) else s
+        }
         cur.copy(
-            terminalLines = (baseLines + added).takeLast(140),
+            terminalSessions = nextSessions,
+            terminalLines = nextLines,
             terminalHistory = nextHistory,
-            terminalCwd = result.newCwd ?: cur.terminalCwd
+            terminalCwd = nextCwd
         )
     }
     playSound("tap")
@@ -200,7 +211,7 @@ fun LauncherViewModel.submitTerminalCommand(raw: String) {
 }
 
 fun LauncherViewModel.clearTerminal() {
-    _uiState.update { it.copy(terminalLines = emptyList()) }
+    clearTerminalSession(_uiState.value.activeTerminalSessionId)
 }
 
 // ---- Notes, Gallery, Camera, Music, Messages, Browser, Calc, Clock ----

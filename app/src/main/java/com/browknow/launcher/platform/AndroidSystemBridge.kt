@@ -321,26 +321,38 @@ class AndroidSystemBridge(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    // ---- Real Filesystem Browsing ----
-    fun defaultRealRoots(): List<Pair<String, String>> {
-        val list = mutableListOf(
-            "App files" to context.filesDir.absolutePath,
-            "NoBackup / rootfs" to context.noBackupFilesDir.absolutePath
-        )
-        context.getExternalFilesDir(null)?.let { list.add("External app" to it.absolutePath) }
+    // ---- Real Filesystem Browsing & Full File Operations ----
+    fun defaultRealRoots(includeSystemRoot: Boolean = false): List<Pair<String, String>> {
+        val list = mutableListOf<Pair<String, String>>()
         val sdcard = Environment.getExternalStorageDirectory()
         if (sdcard.exists() && sdcard.canRead()) {
-            list.add("/sdcard" to sdcard.absolutePath)
+            list.add("Interno" to sdcard.absolutePath)
+            listOf(
+                "Download" to Environment.DIRECTORY_DOWNLOADS,
+                "DCIM" to Environment.DIRECTORY_DCIM,
+                "Pictures" to Environment.DIRECTORY_PICTURES,
+                "Movies" to Environment.DIRECTORY_MOVIES,
+                "Documents" to Environment.DIRECTORY_DOCUMENTS,
+                "Music" to Environment.DIRECTORY_MUSIC
+            ).forEach { (label, dirName) ->
+                val dir = Environment.getExternalStoragePublicDirectory(dirName)
+                if (dir.exists() && dir.canRead()) list.add(label to dir.absolutePath)
+            }
         }
+        list.add("App" to context.filesDir.absolutePath)
+        list.add("Rootfs" to context.noBackupFilesDir.absolutePath)
+        context.getExternalFilesDir(null)?.let { list.add("Ext app" to it.absolutePath) }
+        if (includeSystemRoot) list.add("/" to "/")
         return list
     }
 
-    fun listRealDirectory(path: String): Pair<Boolean, List<com.browknow.launcher.bridge.FsNode>> {
-        return runCatching {
+    fun listRealDirectory(path: String, showHidden: Boolean = false, useRootFallback: Boolean = false): Pair<Boolean, List<com.browknow.launcher.bridge.FsNode>> {
+        val normal = runCatching {
             val dir = File(path)
-            if (!dir.exists() || !dir.isDirectory) return false to emptyList()
-            val files = dir.listFiles() ?: return false to emptyList()
+            if (!dir.exists() || !dir.isDirectory) return@runCatching null
+            val files = dir.listFiles() ?: return@runCatching null
             val nodes = files
+                .filter { showHidden || !it.name.startsWith(".") }
                 .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
                 .map { f ->
                     val perm = buildString {
@@ -350,7 +362,10 @@ class AndroidSystemBridge(private val context: Context) {
                         append(if (f.canExecute()) 'x' else '-')
                         append("------")
                     }
-                    val sizeLabel = if (f.isDirectory) "-" else formatBytes(f.length())
+                    val sizeLabel = if (f.isDirectory) {
+                        val c = runCatching { f.list()?.size }.getOrNull()
+                        if (c != null) "$c ítems" else "-"
+                    } else formatBytes(f.length())
                     com.browknow.launcher.bridge.FsNode(
                         path = f.absolutePath,
                         name = f.name,
@@ -361,13 +376,49 @@ class AndroidSystemBridge(private val context: Context) {
                     )
                 }
             true to nodes
-        }.getOrDefault(false to emptyList())
+        }.getOrNull()
+
+        if (normal != null) return normal
+        if (!useRootFallback) return false to emptyList()
+
+        val flag = if (showHidden) "-la" else "-l"
+        val (code, out) = execRealShell("ls $flag '${path.replace("'", "'\\''")}' 2>/dev/null", useRoot = true, timeoutMs = 4000L)
+        if (code != 0) return false to emptyList()
+        val parsed = out.lineSequence()
+            .dropWhile { it.startsWith("total ") }
+            .mapNotNull { line ->
+                val parts = line.trim().split(Regex("\\s+"))
+                if (parts.size < 8) return@mapNotNull null
+                val perm = parts[0]
+                if (perm.length < 10) return@mapNotNull null
+                val name = parts.last().substringBefore(" ->")
+                if (name == "." || name == "..") return@mapNotNull null
+                val isDir = perm.startsWith('d')
+                val sizeVal = parts.getOrNull(4)?.toLongOrNull() ?: 0L
+                com.browknow.launcher.bridge.FsNode(
+                    path = (if (path == "/") "/$name" else "${path.trimEnd('/')}/$name"),
+                    name = name,
+                    isDir = isDir,
+                    sizeLabel = if (isDir) "-" else formatBytes(sizeVal),
+                    perm = perm,
+                    content = ""
+                )
+            }
+            .sortedWith(compareByDescending<com.browknow.launcher.bridge.FsNode> { it.isDir }.thenBy { it.name.lowercase() })
+            .toList()
+        return true to parsed
     }
 
-    fun readRealFilePreview(path: String, maxBytes: Int = 24_000): String {
+    fun readRealFilePreview(path: String, maxBytes: Int = 32_000, useRoot: Boolean = false): String {
         return runCatching {
             val f = File(path)
-            if (!f.exists() || !f.canRead()) return "Sin permiso de lectura: $path"
+            if (!f.exists() || !f.canRead()) {
+                if (useRoot) {
+                    val (_, out) = execRealShell("head -c $maxBytes '${path.replace("'", "'\\''")}'", useRoot = true, timeoutMs = 4000L)
+                    return out
+                }
+                return "Sin permiso de lectura: $path"
+            }
             if (f.length() > maxBytes * 4L) {
                 f.inputStream().use { ins ->
                     val buf = ByteArray(maxBytes)
@@ -381,25 +432,195 @@ class AndroidSystemBridge(private val context: Context) {
         }.getOrElse { "No se pudo leer: ${it.message ?: "error"}" }
     }
 
-    fun createRealDirectory(parentPath: String, name: String): Boolean {
-        val clean = name.trim().replace("/", "").replace("..", "")
-        if (clean.isEmpty()) return false
-        return runCatching { File(parentPath, clean).mkdirs() }.getOrDefault(false)
-    }
-
-    fun deleteRealPath(path: String): Boolean {
+    fun writeRealTextFile(path: String, content: String, useRoot: Boolean = false): Boolean {
+        val ok = runCatching {
+            File(path).writeText(content, Charsets.UTF_8)
+            PublicMediaStore.scanFile(context, File(path))
+            true
+        }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        val tmp = File(context.cacheDir, "bk_edit_${System.currentTimeMillis()}.tmp")
         return runCatching {
-            val f = File(path)
-            if (f.isDirectory) f.deleteRecursively() else f.delete()
+            tmp.writeText(content, Charsets.UTF_8)
+            val (code, _) = execRealShell("cat '${tmp.absolutePath}' > '${path.replace("'", "'\\''")}'", useRoot = true)
+            tmp.delete()
+            code == 0
         }.getOrDefault(false)
     }
 
-    private fun formatBytes(bytes: Long): String = when {
-        bytes < 1024L -> "$bytes B"
-        bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
-        bytes < 1024L * 1024L * 1024L -> "%.1f MB".format(bytes / (1024f * 1024f))
-        else -> "%.2f GB".format(bytes / (1024f * 1024f * 1024f))
+    fun createRealDirectory(parentPath: String, name: String, useRoot: Boolean = false): Boolean {
+        val clean = name.trim().replace("/", "").replace("..", "")
+        if (clean.isEmpty()) return false
+        val ok = runCatching { File(parentPath, clean).mkdirs() }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        val target = "${parentPath.trimEnd('/')}/$clean".replace("'", "'\\''")
+        return execRealShell("mkdir -p '$target'", useRoot = true).first == 0
     }
+
+    fun createRealFile(parentPath: String, name: String, initialText: String = "", useRoot: Boolean = false): Boolean {
+        val clean = name.trim().replace("/", "").replace("..", "")
+        if (clean.isEmpty()) return false
+        val target = File(parentPath, clean)
+        val ok = runCatching {
+            if (target.exists()) return false
+            target.writeText(initialText, Charsets.UTF_8)
+            PublicMediaStore.scanFile(context, target)
+            true
+        }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        return writeRealTextFile(target.absolutePath, initialText, useRoot = true)
+    }
+
+    fun renameRealPath(path: String, newName: String, useRoot: Boolean = false): Boolean {
+        val clean = newName.trim().replace("/", "").replace("..", "")
+        if (clean.isEmpty()) return false
+        val src = File(path)
+        val dest = File(src.parentFile ?: return false, clean)
+        val ok = runCatching { src.renameTo(dest) }.getOrDefault(false)
+        if (ok) {
+            PublicMediaStore.scanFile(context, dest)
+            return true
+        }
+        if (!useRoot) return false
+        return execRealShell("mv '${src.absolutePath.replace("'", "'\\''")}' '${dest.absolutePath.replace("'", "'\\''")}'", useRoot = true).first == 0
+    }
+
+    fun copyRealPath(srcPath: String, destDir: String, useRoot: Boolean = false): Boolean {
+        val src = File(srcPath)
+        val dest = File(destDir, src.name)
+        if (src.absolutePath == dest.absolutePath) return false
+        val ok = runCatching {
+            if (src.isDirectory) src.copyRecursively(dest, overwrite = true)
+            else src.copyTo(dest, overwrite = true)
+            PublicMediaStore.scanFile(context, dest)
+            true
+        }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        return execRealShell("cp -rf '${srcPath.replace("'", "'\\''")}' '${dest.absolutePath.replace("'", "'\\''")}'", useRoot = true).first == 0
+    }
+
+    fun moveRealPath(srcPath: String, destDir: String, useRoot: Boolean = false): Boolean {
+        val src = File(srcPath)
+        val dest = File(destDir, src.name)
+        if (src.absolutePath == dest.absolutePath) return false
+        val ok = runCatching {
+            if (src.renameTo(dest)) {
+                PublicMediaStore.scanFile(context, dest)
+                true
+            } else {
+                val copied = if (src.isDirectory) src.copyRecursively(dest, overwrite = true) else { src.copyTo(dest, overwrite = true); true }
+                if (copied) {
+                    if (src.isDirectory) src.deleteRecursively() else src.delete()
+                    PublicMediaStore.scanFile(context, dest)
+                }
+                copied
+            }
+        }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        return execRealShell("mv '${srcPath.replace("'", "'\\''")}' '${dest.absolutePath.replace("'", "'\\''")}'", useRoot = true).first == 0
+    }
+
+    fun chmodRealPath(path: String, octalMode: String, useRoot: Boolean = false): Boolean {
+        val mode = octalMode.trim().filter { it in '0'..'7' }
+        if (mode.length !in 3..4) return false
+        return execRealShell("chmod $mode '${path.replace("'", "'\\''")}'", useRoot = useRoot).first == 0
+    }
+
+    fun compressToZip(srcPath: String): Pair<Boolean, String> = runCatching {
+        val src = File(srcPath)
+        val zipFile = File(src.parentFile ?: return false to "Ruta inválida", "${src.name}.zip")
+        java.util.zip.ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+            fun addEntry(f: File, base: String) {
+                val entryName = if (base.isEmpty()) f.name else "$base/${f.name}"
+                if (f.isDirectory) {
+                    val children = f.listFiles().orEmpty()
+                    if (children.isEmpty()) {
+                        zos.putNextEntry(java.util.zip.ZipEntry("$entryName/"))
+                        zos.closeEntry()
+                    } else {
+                        children.forEach { addEntry(it, entryName) }
+                    }
+                } else {
+                    zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                    f.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+            addEntry(src, "")
+        }
+        PublicMediaStore.scanFile(context, zipFile)
+        true to zipFile.absolutePath
+    }.getOrElse { false to (it.message ?: "Error creando ZIP") }
+
+    fun extractZip(zipPath: String): Pair<Boolean, String> = runCatching {
+        val zipFile = File(zipPath)
+        val outDir = File(zipFile.parentFile ?: return false to "Ruta inválida", zipFile.nameWithoutExtension).apply { mkdirs() }
+        val baseCanon = outDir.canonicalPath + File.separator
+        java.util.zip.ZipInputStream(zipFile.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                val target = File(outDir, entry.name)
+                if (!target.canonicalPath.startsWith(baseCanon) && target.canonicalPath != outDir.canonicalPath) {
+                    throw SecurityException("Ruta inválida en ZIP: ${entry.name}")
+                }
+                if (entry.isDirectory) {
+                    target.mkdirs()
+                } else {
+                    target.parentFile?.mkdirs()
+                    FileOutputStream(target).use { zis.copyTo(it) }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        PublicMediaStore.scanFile(context, outDir)
+        true to outDir.absolutePath
+    }.getOrElse { false to (it.message ?: "Error extrayendo ZIP") }
+
+    fun searchRealFiles(rootPath: String, query: String, maxResults: Int = 80): List<com.browknow.launcher.bridge.FsNode> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val out = mutableListOf<com.browknow.launcher.bridge.FsNode>()
+        fun walk(dir: File, depth: Int) {
+            if (depth > 4 || out.size >= maxResults) return
+            val children = dir.listFiles() ?: return
+            for (f in children) {
+                if (out.size >= maxResults) return
+                if (f.name.lowercase().contains(q)) {
+                    out.add(
+                        com.browknow.launcher.bridge.FsNode(
+                            path = f.absolutePath,
+                            name = f.name,
+                            isDir = f.isDirectory,
+                            sizeLabel = if (f.isDirectory) "-" else formatBytes(f.length()),
+                            perm = buildString {
+                                append(if (f.isDirectory) 'd' else '-')
+                                append(if (f.canRead()) 'r' else '-')
+                                append(if (f.canWrite()) 'w' else '-')
+                                append(if (f.canExecute()) 'x' else '-')
+                                append("------")
+                            },
+                            content = ""
+                        )
+                    )
+                }
+                if (f.isDirectory && !f.name.startsWith(".")) walk(f, depth + 1)
+            }
+        }
+        runCatching { walk(File(rootPath), 0) }
+        return out
+    }
+
+    fun deleteRealPath(path: String, useRoot: Boolean = false): Boolean {
+        val ok = runCatching {
+            val f = File(path)
+            if (f.isDirectory) f.deleteRecursively() else f.delete()
+        }.getOrDefault(false)
+        if (ok || !useRoot) return ok
+        return execRealShell("rm -rf '${path.replace("'", "'\\''")}'", useRoot = true).first == 0
+    }
+
+    private fun formatBytes(bytes: Long): String = PublicMediaStore.formatSize(bytes)
 
     fun execRealShell(command: String, useRoot: Boolean = false, timeoutMs: Long = 4000L): Pair<Int, String> {
         return runCatching {

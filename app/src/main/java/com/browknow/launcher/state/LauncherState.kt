@@ -24,6 +24,8 @@ import com.browknow.launcher.bridge.SysProcess
 import com.browknow.launcher.bridge.SysService
 import com.browknow.launcher.bridge.TelemetrySample
 import com.browknow.launcher.bridge.TerminalLine
+import com.browknow.launcher.bridge.TerminalSession
+import com.browknow.launcher.bridge.TerminalSessionMode
 import com.browknow.launcher.bridge.ToastItem
 import com.browknow.launcher.bridge.computePrivilegeState
 
@@ -84,11 +86,27 @@ data class LauncherUiState(
     val pendingInstallPkg: String? = null,
     val toasts: List<ToastItem> = emptyList(),
     val terminalLines: List<TerminalLine> = listOf(
-        TerminalLine(1L, "BrowKnow Launcher · Shell real Android (ProcessBuilder)", "info"),
-        TerminalLine(2L, "Las órdenes se ejecutan en el dispositivo real; escribe 'help' para built-ins del launcher.", "out")
+        TerminalLine(1L, "BrowKnow Terminal · Shell real", "info"),
+        TerminalLine(2L, "Usa + para abrir sesiones (sh / root / linux) o 'help'.", "out")
     ),
-    val terminalHistory: List<String> = listOf("uname -a", "id", "df -h", "help"),
+    val terminalHistory: List<String> = listOf("ls", "uname -a", "id", "df -h", "help"),
     val terminalCwd: String = "/",
+    val terminalSessions: List<TerminalSession> = listOf(
+        TerminalSession(
+            id = "sess_1",
+            title = "sh 1",
+            mode = TerminalSessionMode.ANDROID,
+            cwd = "/storage/emulated/0",
+            lines = listOf(
+                TerminalLine(1L, "BrowKnow Terminal · Shell real", "info"),
+                TerminalLine(2L, "Usa + para más sesiones (sh / root / linux) o 'help'.", "out")
+            ),
+            history = listOf("ls", "uname -a", "id", "df -h", "help")
+        )
+    ),
+    val activeTerminalSessionId: String = "sess_1",
+    val fsClipboard: Pair<String, Boolean>? = null, // path to isCut
+    val fsShowHidden: Boolean = false,
     val notes: List<NoteItem> = SeedData.notes,
     val photos: List<PhotoItem> = SeedData.photos,
     val tracks: List<MusicTrack> = SeedData.tracks,
@@ -125,6 +143,9 @@ data class LauncherUiState(
     val onboardingVisible: Boolean = true,
     val onboardingStep: Int = 0
 ) {
+    val activeTerminalSession: TerminalSession
+        get() = terminalSessions.firstOrNull { it.id == activeTerminalSessionId } ?: terminalSessions.first()
+
     val privilege: PrivilegeState
         get() = computePrivilegeState(caps, engine)
 

@@ -47,15 +47,19 @@ fun LauncherViewModel.initRealDeviceIntegration() {
         val snap = bridge.probeDevice()
         val apps = bridge.loadInstalledApps()
         val recents = bridge.readRecentUsageApps(apps)
-        val roots = bridge.defaultRealRoots()
-        val initialPath = roots.firstOrNull()?.second ?: ctx.filesDir.absolutePath
-        val (readable, nodes) = bridge.listRealDirectory(initialPath)
+        val roots = bridge.defaultRealRoots(includeSystemRoot = snap.rootSuPath != null)
+        val initialPath = roots.firstOrNull()?.second ?: com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx)
+        val (readable, nodes) = bridge.listRealDirectory(initialPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = snap.rootSuPath != null)
         val customBmp = bridge.loadCustomWallpaperBitmap()?.asImageBitmap()
         val vol = bridge.readSystemVolumeFraction()
         val perms = PermissionAudit.evaluateAll(ctx)
         val distroMeta = com.browknow.launcher.platform.LinuxDistroManager.readInstalledMeta(ctx)
+        val defaultTermCwd = com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx)
         withContext(Dispatchers.Main) {
             _uiState.update { st ->
+                val initSessions = st.terminalSessions.mapIndexed { idx, s ->
+                    if (idx == 0) s.copy(cwd = defaultTermCwd) else s
+                }
                 st.copy(
                     realDevice = snap,
                     installedApps = apps,
@@ -65,7 +69,8 @@ fun LauncherViewModel.initRealDeviceIntegration() {
                     realFsNodes = nodes,
                     realFsReadable = readable,
                     installedDistroMeta = distroMeta,
-                    terminalCwd = initialPath,
+                    terminalCwd = defaultTermCwd,
+                    terminalSessions = initSessions,
                     customWallpaperBitmap = customBmp,
                     permissions = perms,
                     phone = st.phone.copy(
@@ -101,9 +106,9 @@ fun LauncherViewModel.refreshRealDevice() {
         val apps = bridge.loadInstalledApps()
         val recents = bridge.readRecentUsageApps(apps)
         val perms = PermissionAudit.evaluateAll(ctx)
-        val roots = bridge.defaultRealRoots()
-        val curPath = _uiState.value.realFsPath.ifBlank { roots.firstOrNull()?.second ?: ctx.filesDir.absolutePath }
-        val (readable, nodes) = bridge.listRealDirectory(curPath)
+        val roots = bridge.defaultRealRoots(includeSystemRoot = _uiState.value.caps.rootGranted || snap.rootSuPath != null)
+        val curPath = _uiState.value.realFsPath.ifBlank { roots.firstOrNull()?.second ?: com.browknow.launcher.platform.PublicMediaStore.preferredTerminalHome(ctx) }
+        val (readable, nodes) = bridge.listRealDirectory(curPath, showHidden = _uiState.value.fsShowHidden, useRootFallback = _uiState.value.caps.rootGranted)
         withContext(Dispatchers.Main) {
             _uiState.update { st ->
                 st.copy(
@@ -154,8 +159,10 @@ fun LauncherViewModel.refreshRealRecents() {
 
 fun LauncherViewModel.navigateRealFs(path: String) {
     val bridge = AndroidSystemBridge(getApplication())
+    val showHidden = _uiState.value.fsShowHidden
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     viewModelScope.launch(Dispatchers.IO) {
-        val (readable, nodes) = bridge.listRealDirectory(path)
+        val (readable, nodes) = bridge.listRealDirectory(path, showHidden = showHidden, useRootFallback = useRoot)
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsPath = path, realFsNodes = nodes, realFsReadable = readable) }
             if (!readable) showToast("Sin acceso de lectura en $path", "warn")
@@ -163,18 +170,26 @@ fun LauncherViewModel.navigateRealFs(path: String) {
     }
 }
 
+fun LauncherViewModel.toggleFsShowHidden() {
+    val next = !_uiState.value.fsShowHidden
+    _uiState.update { it.copy(fsShowHidden = next) }
+    navigateRealFs(_uiState.value.realFsPath)
+}
+
 fun LauncherViewModel.createRealFolder(name: String) {
     val parent = _uiState.value.realFsPath
     if (parent.isBlank()) return
     val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
     viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.createRealDirectory(parent, name)
-        val (readable, nodes) = bridge.listRealDirectory(parent)
+        val ok = bridge.createRealDirectory(parent, name, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             if (ok) {
                 playSound("ok")
-                showToast("Carpeta '$name' creada en disco", "ok")
+                showToast("Carpeta '$name' creada", "ok")
             } else {
                 showToast("No se pudo crear '$name' (permiso denegado)", "err")
             }
@@ -182,16 +197,151 @@ fun LauncherViewModel.createRealFolder(name: String) {
     }
 }
 
+fun LauncherViewModel.createRealFileNode(name: String, initialText: String = "") {
+    val parent = _uiState.value.realFsPath
+    if (parent.isBlank()) return
+    val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
+    viewModelScope.launch(Dispatchers.IO) {
+        val ok = bridge.createRealFile(parent, name, initialText, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
+            showToast(if (ok) "Archivo '$name' creado" else "No se pudo crear '$name'", if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.saveRealTextFile(path: String, content: String) {
+    val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    viewModelScope.launch(Dispatchers.IO) {
+        val ok = bridge.writeRealTextFile(path, content, useRoot = useRoot)
+        withContext(Dispatchers.Main) {
+            showToast(if (ok) "Guardado en disco" else "Error guardando (sin permiso)", if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.renameRealFsNode(path: String, newName: String) {
+    val parent = _uiState.value.realFsPath
+    val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
+    viewModelScope.launch(Dispatchers.IO) {
+        val ok = bridge.renameRealPath(path, newName, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
+            showToast(if (ok) "Renombrado a $newName" else "No se pudo renombrar", if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.setFsClipboard(path: String, isCut: Boolean) {
+    _uiState.update { it.copy(fsClipboard = path to isCut) }
+    val name = path.substringAfterLast('/')
+    showToast(if (isCut) "Cortado: $name" else "Copiado: $name", "info")
+}
+
+fun LauncherViewModel.clearFsClipboard() {
+    _uiState.update { it.copy(fsClipboard = null) }
+}
+
+fun LauncherViewModel.pasteFsClipboard() {
+    val clip = _uiState.value.fsClipboard ?: return
+    val destDir = _uiState.value.realFsPath
+    if (destDir.isBlank()) return
+    val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
+    viewModelScope.launch(Dispatchers.IO) {
+        val ok = if (clip.second) bridge.moveRealPath(clip.first, destDir, useRoot = useRoot)
+        else bridge.copyRealPath(clip.first, destDir, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(destDir, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update {
+                it.copy(
+                    realFsNodes = nodes,
+                    realFsReadable = readable,
+                    fsClipboard = if (ok && clip.second) null else it.fsClipboard
+                )
+            }
+            showToast(if (ok) (if (clip.second) "Movido aquí" else "Copiado aquí") else "No se pudo pegar aquí", if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.chmodRealFsNode(path: String, mode: String) {
+    val parent = _uiState.value.realFsPath
+    val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
+    viewModelScope.launch(Dispatchers.IO) {
+        val ok = bridge.chmodRealPath(path, mode, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
+            showToast(if (ok) "Permisos actualizados: $mode" else "chmod falló (¿falta root?)", if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.zipRealFsNode(path: String) {
+    val parent = _uiState.value.realFsPath
+    val bridge = AndroidSystemBridge(getApplication())
+    val showHidden = _uiState.value.fsShowHidden
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    viewModelScope.launch(Dispatchers.IO) {
+        val (ok, info) = bridge.compressToZip(path)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
+            showToast(if (ok) "ZIP creado: ${info.substringAfterLast('/')}" else info, if (ok) "ok" else "err")
+        }
+    }
+}
+
+fun LauncherViewModel.unzipRealFsNode(path: String) {
+    val parent = _uiState.value.realFsPath
+    val bridge = AndroidSystemBridge(getApplication())
+    val showHidden = _uiState.value.fsShowHidden
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    viewModelScope.launch(Dispatchers.IO) {
+        val (ok, info) = bridge.extractZip(path)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
+        withContext(Dispatchers.Main) {
+            _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
+            showToast(if (ok) "Extraído en: ${info.substringAfterLast('/')}" else info, if (ok) "ok" else "err")
+        }
+    }
+}
+
 fun LauncherViewModel.deleteRealFsNode(path: String) {
     val parent = _uiState.value.realFsPath
     val bridge = AndroidSystemBridge(getApplication())
+    val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
+    val showHidden = _uiState.value.fsShowHidden
     viewModelScope.launch(Dispatchers.IO) {
-        val ok = bridge.deleteRealPath(path)
-        val (readable, nodes) = bridge.listRealDirectory(parent)
+        val ok = bridge.deleteRealPath(path, useRoot = useRoot)
+        val (readable, nodes) = bridge.listRealDirectory(parent, showHidden = showHidden, useRootFallback = useRoot)
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(realFsNodes = nodes, realFsReadable = readable) }
             if (ok) showToast("Eliminado del dispositivo", "info")
             else showToast("No se pudo eliminar (permiso denegado)", "err")
+        }
+    }
+}
+
+fun LauncherViewModel.saveRealScreenshotBitmap(bmp: android.graphics.Bitmap) {
+    val ctx = getApplication<android.app.Application>()
+    playSound("shutter")
+    viewModelScope.launch(Dispatchers.IO) {
+        val res = com.browknow.launcher.platform.PublicMediaStore.saveScreenshot(ctx, bmp)
+        withContext(Dispatchers.Main) {
+            if (res.ok) showToast("Captura guardada en ${res.displayPath}", "ok")
+            else showToast("Error guardando captura: ${res.error}", "err")
         }
     }
 }
@@ -244,10 +394,11 @@ fun LauncherViewModel.execRealDeviceShell(command: String) {
     val bridge = AndroidSystemBridge(getApplication())
     val useRoot = _uiState.value.caps.rootGranted && _uiState.value.caps.rootPresent
     val cwd = _uiState.value.terminalCwd.ifBlank { "/" }
-    val prompt = if (useRoot) "root@device:$cwd# " else "shell@device:$cwd$ "
+    val mode = if (useRoot) com.browknow.launcher.bridge.TerminalSessionMode.ROOT else com.browknow.launcher.bridge.TerminalSessionMode.ANDROID
+    val prompt = com.browknow.launcher.bridge.formatShortPrompt(mode, cwd, _uiState.value.realDevice?.rootfsPath ?: "")
     _uiState.update { st ->
         st.copy(
-            terminalLines = (st.terminalLines + TerminalLine(genId(), "$prompt$raw", "prompt")).takeLast(140),
+            terminalLines = (st.terminalLines + TerminalLine(genId(), "$prompt$raw", "prompt")).takeLast(160),
             terminalHistory = (st.terminalHistory + raw).takeLast(40)
         )
     }

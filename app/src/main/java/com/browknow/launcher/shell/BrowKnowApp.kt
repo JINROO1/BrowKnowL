@@ -125,15 +125,38 @@ import com.browknow.launcher.state.updateAllPackages
 import com.browknow.launcher.state.completeOnboarding
 import com.browknow.launcher.state.openOnboardingWizard
 import com.browknow.launcher.state.setOnboardingStep
+import com.browknow.launcher.state.chmodRealFsNode
+import com.browknow.launcher.state.clearFsClipboard
+import com.browknow.launcher.state.clearTerminalSession
+import com.browknow.launcher.state.closeTerminalSession
+import com.browknow.launcher.state.createRealFileNode
+import com.browknow.launcher.state.duplicateTerminalSession
+import com.browknow.launcher.state.execTerminalInSession
+import com.browknow.launcher.state.newTerminalSession
+import com.browknow.launcher.state.pasteFsClipboard
+import com.browknow.launcher.state.renameRealFsNode
+import com.browknow.launcher.state.renameTerminalSession
+import com.browknow.launcher.state.saveRealScreenshotBitmap
+import com.browknow.launcher.state.saveRealTextFile
+import com.browknow.launcher.state.selectTerminalSession
+import com.browknow.launcher.state.setFsClipboard
+import com.browknow.launcher.state.setTerminalSessionCwd
+import com.browknow.launcher.state.setTerminalSessionMode
+import com.browknow.launcher.state.toggleFsShowHidden
+import com.browknow.launcher.state.unzipRealFsNode
+import com.browknow.launcher.state.zipRealFsNode
 import com.browknow.launcher.platform.PermissionAudit
 import com.browknow.launcher.studio.StudioControlPanel
 import com.browknow.launcher.ui.theme.BrowKnowTheme
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.drawToBitmap
 
 @Composable
 fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val accent = accentColorFor(state.config.accent)
     val ctx = LocalContext.current
+    val rootView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var runtimeRequestedOnStart by rememberSaveable { mutableStateOf(false) }
@@ -320,8 +343,13 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                         vm.setRotationMode(next)
                                     },
                                     onScreenshot = {
-                                        vm.capturePhoto(0)
                                         vm.setShadeOpen(false)
+                                        runCatching {
+                                            val bmp = rootView.drawToBitmap()
+                                            vm.saveRealScreenshotBitmap(bmp)
+                                        }.onFailure {
+                                            vm.showToast("No se pudo capturar la pantalla", "err")
+                                        }
                                     },
                                     onOpenEngine = { vm.openApp(AppId.ENGINE) },
                                     onDismissNotif = vm::dismissNotification,
@@ -557,22 +585,38 @@ private fun RenderAppWindow(
             )
             AppId.TERMINAL -> TerminalApp(
                 state = state,
-                onSubmit = { cmd ->
-                    val trimmed = cmd.trim()
-                    val head = trimmed.substringBefore(' ').lowercase()
-                    val builtIns = setOf("help", "priv", "diag", "compat", "open", "split", "apt", "wifi", "bt", "bright", "vol", "rot", "wallpaper", "shizuku", "root", "engine", "neofetch", "linux", "exit")
-                    when {
-                        trimmed.startsWith("proot:") -> vm.execProotShell(trimmed.removePrefix("proot:").trim())
-                        trimmed == "proot --version" -> vm.testProotReal()
-                        trimmed.startsWith("!") -> vm.execRealDeviceShell(trimmed.removePrefix("!").trim())
-                        state.config.realShellMode && head !in builtIns -> vm.execRealDeviceShell(trimmed)
-                        else -> vm.submitTerminalCommand(trimmed)
-                    }
-                },
-                onClear = vm::clearTerminal
+                onSubmitSession = { sid, cmd -> vm.execTerminalInSession(sid, cmd) },
+                onClearSession = { sid -> vm.clearTerminalSession(sid) },
+                onNewSession = { mode -> vm.newTerminalSession(mode) },
+                onSelectSession = { sid -> vm.selectTerminalSession(sid) },
+                onRenameSession = { sid, title -> vm.renameTerminalSession(sid, title) },
+                onSetSessionMode = { sid, mode -> vm.setTerminalSessionMode(sid, mode) },
+                onDuplicateSession = { sid -> vm.duplicateTerminalSession(sid) },
+                onCloseSession = { sid -> vm.closeTerminalSession(sid) },
+                onSetSessionCwd = { sid, cwd -> vm.setTerminalSessionCwd(sid, cwd) }
             )
             AppId.PACKAGES -> PackagesApp(state, vm::requestInstallPackage, vm::removePackage, vm::updateAllPackages, vm::savePkgView, vm::deletePkgView)
-            AppId.FILES -> FilesApp(state, vm::navigateRealFs, vm::createRealFolder, vm::deleteRealFsNode)
+            AppId.FILES -> FilesApp(
+                state = state,
+                onNavigate = vm::navigateRealFs,
+                onCreateFolder = vm::createRealFolder,
+                onCreateFile = vm::createRealFileNode,
+                onSaveTextFile = vm::saveRealTextFile,
+                onRename = vm::renameRealFsNode,
+                onCopy = { path -> vm.setFsClipboard(path, isCut = false) },
+                onCut = { path -> vm.setFsClipboard(path, isCut = true) },
+                onPaste = vm::pasteFsClipboard,
+                onClearClipboard = vm::clearFsClipboard,
+                onToggleHidden = vm::toggleFsShowHidden,
+                onChmod = vm::chmodRealFsNode,
+                onZip = vm::zipRealFsNode,
+                onUnzip = vm::unzipRealFsNode,
+                onDelete = vm::deleteRealFsNode,
+                onOpenInTerminal = { dir ->
+                    vm.setTerminalSessionCwd(state.activeTerminalSessionId, dir)
+                    vm.openApp(AppId.TERMINAL)
+                }
+            )
             AppId.MONITOR -> MonitorApp(state, { vm.setTelemetryPaused(!state.telemetryPaused) }, vm::setTelemetryInterval, vm::killProcess, vm::toggleService)
             AppId.SESSION -> SessionApp(
                 state = state,
