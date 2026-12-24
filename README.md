@@ -160,7 +160,7 @@ adb shell pm grant com.browknow.launcher android.permission.WRITE_SECURE_SETTING
 ## Compilación local
 
 ### Requisitos
-- **JDK 17** (Temurin recomendado)
+- **JDK 21** (Temurin recomendado; requerido por Robolectric 4.16.1 para pruebas con Android 16 / API 36)
 - **Android SDK** (`platform-tools`, `build-tools;36.0.0`, `ndk;27.2.12479018`)
 - *(Opcional para recompilar `.so`)* **Rust stable** con targets `aarch64-linux-android` y `x86_64-linux-android`
 
