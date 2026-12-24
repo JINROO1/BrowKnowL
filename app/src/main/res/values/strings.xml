@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">BrowKnow</string>
+    <string name="launcher_full_name">BrowKnow Launcher</string>
+    <string name="sim_badge">SIMULACIÓN</string>
+    <string name="cd_core_gauge">Núcleo dual de motor y privilegios</string>
+    <string name="cd_open_drawer">Abrir cajón de aplicaciones</string>
+    <string name="cd_open_shade">Abrir panel rápido</string>
+    <string name="cd_open_palette">Abrir paleta de comandos</string>
+    <string name="cd_open_recents">Abrir multitarea</string>
+    <string name="cd_lock_device">Bloquear pantalla</string>
+    <string name="cd_back">Atrás</string>
+    <string name="cd_home">Inicio</string>
+    <string name="cd_studio">Panel de estudio y pruebas</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="cd_search">Buscar</string>
+    <string name="cd_refresh">Actualizar</string>
+    <string name="cd_delete">Eliminar</string>
+    <string name="cd_add">Añadir</string>
+    <string name="cd_sound_toggle">Alternar sonido</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qs_customize_background">#FF08141A</color>
+    <color name="qs_customize_decoration">#FF0C1A20</color>
+    <color name="notification_shade_background_color">#E6061116</color>
+</resources>

@@ -1,0 +1,6 @@
+id=browknow_systemui_rro
+name=BrowKnow SystemUI Overlay
+version=v1.0
+versionCode=1
+author=BrowKnow Launcher
+description=Overlay RRO para SystemUI (Quick Settings, radios, paleta oscura petroleo) + aplicacion persistente al arranque de Monet, blur y tiles desde BrowKnow Launcher (Android 12-16, Magisk/KernelSU/APatch).

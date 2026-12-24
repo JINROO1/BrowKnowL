@@ -1,0 +1,45 @@
+name: Reporte de error
+description: Reporta un fallo en el launcher, librerías nativas o entorno Linux.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del error
+      description: Explica qué ocurrió y qué esperabas que pasara.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir BrowKnow Launcher
+        2. Ir a ...
+        3. Pulsar ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Dispositivo, Android y ABI
+      placeholder: "Ej: Pixel 8 · Android 15 (API 35) · arm64-v8a · pageSize 16 KB"
+    validations:
+      required: true
+  - type: dropdown
+    id: privilege
+    attributes:
+      label: Modo de privilegio
+      options:
+        - Usuario estándar (PRoot)
+        - ADB / WRITE_SECURE_SETTINGS
+        - Shizuku (ADB uid 2000)
+        - Root (Magisk / KernelSU uid 0)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / salida de consola relevante
+      render: shell

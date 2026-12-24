@@ -1,0 +1,54 @@
+name: Rebuild Native 16KB Libraries
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "native/**"
+      - ".github/workflows/rebuild-native-libs.yml"
+
+jobs:
+  rebuild-native:
+    name: Cross-compile Rust & C/proot (16 KB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Android NDK r27.2
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;27.2.12479018"
+
+      - name: Install Rust stable & Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Build libbrowknow_core.so (Rust + JNI)
+        env:
+          NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          if [ -f native/build_16kb_libs.sh ]; then
+            chmod +x native/build_16kb_libs.sh
+            ANDROID_NDK_HOME="$NDK" ./native/build_16kb_libs.sh
+          else
+            echo "::notice::native/build_16kb_libs.sh not found; skipping."
+          fi
+
+      - name: Verify 16 KB ELF LOAD alignment
+        run: |
+          READELF="${ANDROID_SDK_ROOT}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for so in app/src/main/jniLibs/*/*.so; do
+            echo "=== $so ==="
+            "$READELF" -l "$so" | grep LOAD
+          done
+
+      - name: Upload compiled native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: browknow-jniLibs-16kb
+          path: app/src/main/jniLibs/
+          retention-days: 30

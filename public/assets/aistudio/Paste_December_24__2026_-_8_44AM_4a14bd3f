@@ -1,0 +1,652 @@
+````markdown
+# PROMPT MAESTRO v3 · «BrowKnow Launcher»
+## Lanzador Android + Debian (proot / chroot / Shizuku) · layout 100 % fluido · Android 14 · 15 · 16
+
+## 0. ROL Y RESULTADO
+Actúa como **ingeniero de producto senior + diseñador de sistemas de interfaz + especialista en
+plataforma Android**. Construye una aplicación **completa, funcional y terminada**:
+**BrowKnow Launcher**, un lanzador que gobierna simultáneamente **el teléfono** (brillo, volumen,
+radios, rotación, energía, avisos, bloqueo) y **un contenedor Debian** (sesión, motor proot/chroot,
+APT, ficheros, servicios, telemetría), con **elevación de privilegios vía Shizuku o root**.
+
+Dos requisitos duros de esta versión:
+1. **CERO resoluciones fijadas.** Ni un solo `width: 400px`, `height: 860px`, `860×400`, ni columnas
+   rígidas tipo `302px / 76px / 346px`. Todo se deriva del **tamaño medido del contenedor**.
+2. **Compatibilidad real con Android 14 (API 34), 15 (API 35) y 16 (API 36)**, modelada en la app y
+   documentada para la implementación nativa (§4, §11, Apéndice A).
+
+No preguntes por detalles menores: decide, sé coherente y documenta supuestos en `README.md`.
+Entrega código ejecutable sin `TODO`, sin relleno, sin botones muertos.
+
+---
+
+## 1. ALCANCE DE ESTA FASE
+Este entorno genera **apps web**, no APKs. Por tanto:
+- Construye el launcher como **app web de comportamiento real y fidelidad alta**: prototipo
+  ejecutable + especificación viva del producto.
+- Toda la capa de sistema vive detrás del contrato **`PlatformBridge`** (§5). Hoy: `MockBridge`
+  (simulación determinista). Mañana: `AndroidBridge` (Kotlin + Shizuku + Rust) **sin tocar la UI**.
+- Distintivo permanente y discreto **`SIMULACIÓN`** en la barra de estado + nota honesta en `README.md`.
+- La app incluye un **Panel de Compatibilidad Android** (§4.4) que evalúa, en vivo, el cumplimiento
+  para API 34 / 35 / 36 según el estado simulado. Es una feature, no documentación pasiva.
+- No inventes capacidades: modela las restricciones reales (§8, §11). Si algo exige root, la UI lo
+  bloquea, explica el motivo y ofrece una ruta de elevación ejecutable.
+
+---
+
+## 2. STACK Y REGLAS
+- **React 18 + TypeScript + Vite + Tailwind** (o CSS con variables si Tailwind no está disponible).
+- **Un store único** (`useReducer`+contexto o Zustand). Una sola fuente de verdad.
+- Sin backend. Persistencia versionada en `localStorage` (§18).
+- **Sin imágenes remotas ni librerías de iconos**: sprite **SVG inline** (~50 símbolos,
+  `stroke: currentColor`, `stroke-width 1.8`). Fondos, arte y miniaturas generados con CSS/SVG.
+- Tipografías: **Sora** (display 700/800), **Plus Jakarta Sans** (UI 400–800),
+  **JetBrains Mono** (datos/terminal), con `display=swap` y fallbacks del sistema.
+- **Un único `requestAnimationFrame`** para reloj, métricas, música y cronómetro; pausa con
+  `document.hidden`; gráficas solo si la pantalla está visible; DPR ≤ 2; limpia todos los timers.
+- Si el entorno solo admite un archivo: **`index.html` autocontenido** con la misma funcionalidad y
+  el contrato del puente igualmente aislado.
+
+---
+
+## 3. LAYOUT 100 % FLUIDO (SUSTITUYE CUALQUIER RESOLUCIÓN FIJA)
+
+### 3.1 Principio
+El launcher **no sabe qué dispositivo es**. Solo conoce el **rectángulo que ocupa**. Mide con
+`ResizeObserver` el contenedor raíz y deriva *todo* de ahí: clase de tamaño, postura, densidad,
+número de columnas, posición del dock, forma del panel rápido y disposición de la pantalla dividida.
+
+### 3.2 Algoritmo obligatorio (implementar tal cual en `src/layout/useAdaptive.ts`)
+```ts
+// w,h en px CSS del CONTENEDOR (≈ dp). Nunca del dispositivo ni del user-agent.
+type SizeClass = 'compact'|'medium'|'expanded'|'large'|'xlarge';
+type Posture   = 'portrait'|'square'|'landscape';
+
+const classify = (w:number):SizeClass =>
+  w < 600 ? 'compact' : w < 840 ? 'medium' : w < 1200 ? 'expanded' : w < 1600 ? 'large' : 'xlarge';
+
+const posture = (w:number,h:number):Posture => {
+  const a = w/h; return a > 1.15 ? 'landscape' : a < 0.87 ? 'portrait' : 'square';
+};
+
+const shortSide   = Math.min(w,h);
+const ultraCompact = shortSide < 360;     // multi-ventana estrecha, freeform pequeño
+const shortHeight  = h < 460;             // split horizontal, teclado abierto, freeform bajo
+const iconTarget   = clamp(w * 0.13, 44, 76);          // px, fluido
+const cols         = clamp(Math.floor((w - 2*pad) / (iconTarget + gap)), 3, 12);
+const dockRail     = (posture==='landscape' && w>=600) || w>=840;   // riel lateral vs barra inferior
+const widgetColumn = w>=840 || (posture!=='portrait' && w>=600);
+const listDetail   = w>=1200;             // dos paneles persistentes (lista + detalle)
+```
+Expón el resultado como atributos en la raíz: `data-size`, `data-posture`, `data-ultra`,
+`data-short`, `data-dock`, y como variables CSS (`--cols`, `--icon`, `--pad`, `--gap`, `--rail`).
+**Toda la maquetación se escribe contra esos atributos/variables**, jamás contra el modelo de móvil.
+
+### 3.3 Reglas de reflujo (derivadas, no fijadas)
+| Elemento | Regla fluida |
+|---|---|
+| Rejilla del shell | `grid-template-areas` conmutada por `data-dock`; riel = `clamp(64px, 9cqw, 92px)` |
+| Dock | inferior si `data-dock=bar`; lateral si `rail`; nº de iconos = `floor(espacio disponible / iconTarget)` |
+| Home | widgets apilados en `compact`; columna `minmax(clamp(220px,26cqw,340px), 26%)` si `widgetColumn` |
+| Rejilla de apps | `repeat(var(--cols), minmax(0,1fr))` — columnas **calculadas**, nunca 4 u 8 fijas |
+| Panel rápido | superior si `posture=portrait && !widgetColumn`; lateral `clamp(280px, 34cqw, 420px)` en el resto |
+| Recientes | `grid auto-fit minmax(clamp(160px,22cqw,240px),1fr)`; fila con scroll si `shortHeight` |
+| Pantalla dividida | `grid-template-rows` si `posture=portrait`, `columns` si no; divisor arrastrable con `clamp(20%,80%)` |
+| Monitor / Ajustes / Motor | 1 columna en `compact`, 2 en `medium+`, 3 en `large+` donde tenga sentido |
+| Tablas (paquetes/procesos) | prioridad de columnas: oculta las de menor prioridad según `cqi`, nunca scroll horizontal |
+| Bloqueo | reloj `clamp(2.6rem, 13cqi, 6rem)`; fila si `landscape`, columna si `portrait` |
+| Tipografía | escala con `clamp()` + `--fs` del usuario; **soporta font-scale hasta 200 % sin solapes** |
+
+### 3.4 Unidades y técnicas obligatorias
+- `container-type: size` en la raíz del launcher + **container queries** (`cqw/cqh/cqi/cqb`).
+- Alturas: `100dvh` con fallback `100svh`; **nunca `100vh` a secas**.
+- `env(safe-area-inset-*)` en todos los bordes (cutout, gestos, barra de estado) — edge-to-edge (§4).
+- `visualViewport` + insets de IME: el teclado **no debe tapar** el input del terminal ni el chat;
+  el área útil se recalcula, no se desplaza a ciegas.
+- `clamp()`, `min()`, `max()`, `fr`, `auto-fit/minmax`, propiedades lógicas (`inline-size`, `padding-inline`)
+  para soportar **RTL** sin duplicar CSS.
+- `overscroll-behavior: contain`, `touch-action` explícito en zonas de gesto.
+- Sin `position: fixed` asumiendo pantalla completa: todo es relativo al contenedor del launcher.
+
+### 3.5 Vista previa en escritorio (sin resoluciones fijadas)
+- Por defecto, en viewport < 900 px el launcher va **a sangre, ocupando el viewport real**.
+- En escritorio, chasis **redimensionable libremente** con asa de arrastre (ancho y alto independientes),
+  más presets expresados **solo como relaciones de aspecto**: `9:19.5`, `9:16`, `3:4`, `1:1`, `16:10`,
+  `16:9`, y «libre». **Prohibido** guardar o sugerir pares de píxeles concretos.
+- Botón **Girar** = intercambiar ancho/alto del contenedor (no cambiar de «modelo de teléfono»).
+- Control «usar viewport real» que elimina el chasis.
+- El chasis se escala con `transform: scale()` calculado para encajar; el **layout interior sigue
+  midiendo el contenedor lógico**, de modo que la vista previa reproduce el reflujo auténtico.
+
+### 3.6 Prohibiciones explícitas de layout
+`width/height` en px fijos para paneles · `@media (device-width|device-height)` · sniffing de
+user-agent · `screenOrientation` · `maxAspectRatio` · `resizeableActivity=false` · columnas
+hardcodeadas · breakpoints basados en nombres de dispositivo · cualquier constante `400`, `860`,
+`302`, `76`, `346`, `224` usada como dimensión de layout.
+
+---
+
+## 4. COMPATIBILIDAD ANDROID 14 / 15 / 16
+
+### 4.1 Base de compilación (Fase 2 y documentación)
+`compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, NDK r27+, AGP 8.6+, Kotlin 2.x,
+Rust targets `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`.
+
+### 4.2 Matriz de cambios de comportamiento que la app DEBE respetar
+| Tema | Android 14 (34) | Android 15 (35) | Android 16 (36) | Qué hacer |
+|---|---|---|---|---|
+| **Edge-to-edge** | opcional | **obligatorio** al target 35 | **sin opt-out** (`windowOptOutEdgeToEdgeEnforcement` ignorado) | `setDecorFitsSystemWindows(false)`, barras transparentes, **insets aplicados a mano** en status/dock/nav/IME/cutout |
+| **Adaptive / resizability** | restricciones respetadas | idem | en pantallas **≥ 600 dp se ignoran** orientación, aspect-ratio y `resizeableActivity=false` | no declarar restricciones; layout fluido §3; soportar freeform, split, desktop windowing |
+| **Predictive back** | opt-in | recomendado | `onBackPressed`/`KEYCODE_BACK` **ya no se invocan** con target 36 | `android:enableOnBackInvokedCallback="true"` + `OnBackInvokedCallback`/`OnBackInvokedDispatcher`; en web, gesto de borde + `history` |
+| **Páginas de 16 KB** | — | soporte de dispositivos 16 KB | obligatorio para libs nativas al target 36 | enlazar Rust con `-Wl,-z,max-page-size=16384`; verificar alineación de `.so` y del APK |
+| **Foreground services** | `foregroundServiceType` **obligatorio** + permiso por tipo | límites de 6 h para `dataSync`/`mediaProcessing`; restricciones desde `BOOT_COMPLETED` | cuotas más estrictas | usar **`specialUse`** con `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` justificado; `startForeground` < 10 s; arranque diferido tras desbloqueo |
+| **Receivers dinámicos** | `RECEIVER_EXPORTED`/`NOT_EXPORTED` obligatorio | idem | idem | flag explícito en cada `registerReceiver` |
+| **Intents** | implicit intents a componentes propios bloqueados; `PendingIntent` inmutable | idem | endurecimiento de redirección de intents | intents explícitos, `FLAG_IMMUTABLE`, validar `getIntent()` |
+| **Notificaciones** | `POST_NOTIFICATIONS` (desde 13); `USE_FULL_SCREEN_INTENT` restringido | idem | **Live Updates / `Notification.ProgressStyle`** | progreso de rootfs/descargas con `ProgressStyle` y fallback `setProgress` |
+| **Captura de pantalla** | consentimiento **por sesión** de `MediaProjection` | idem + captura parcial | idem | pedir consentimiento cada vez, `Callback.onStop`, no reutilizar tokens |
+| **Privacidad de medios** | acceso parcial `READ_MEDIA_VISUAL_USER_SELECTED` | idem | idem | Photo Picker / SAF; nunca asumir acceso total a `/sdcard` |
+| **Perfiles** | perfiles de trabajo | **Private Space** | idem | `LauncherApps` multi-perfil, modo silencioso, no filtrar apps de otros perfiles |
+| **Protección avanzada** | — | — | **Advanced Protection Mode** puede bloquear sideloading/depuración USB | detectar y degradar a `proot` con explicación clara |
+| **Ajustes restringidos** | apps sideloaded requieren «permitir ajustes restringidos» | idem | idem | guiar al usuario si un permiso especial no aparece |
+| **Alarmas exactas** | `SCHEDULE_EXACT_ALARM` denegado por defecto | idem | cuotas de JobScheduler | WorkManager/expedited, no alarmas exactas para keepalive |
+| **Texto** | — | `elegantTextHeight` por defecto, métricas nuevas | idem | no fijar alturas de línea en px; usar `line-height` relativo |
+
+### 4.3 Restricciones de plataforma que la UI debe reflejar (no ocultar)
+- **Wi-Fi / Datos / Bluetooth on-off**: prohibido para apps normales desde Android 10 → abrir
+  `Settings.Panel` (conectividad / volumen / NFC) o el ajuste equivalente. Con Shizuku/root, sí.
+- **Modo avión, hotspot, ubicación, ahorro de batería**: requieren sistema/root o panel del sistema.
+- **Linterna**: `CameraManager.setTorchMode` **no necesita permiso CAMERA**.
+- **No molestar**: `NotificationManager.setInterruptionFilter` + acceso a política concedido en Ajustes.
+- **Brillo / rotación / tiempo de espera**: `Settings.System` + `WRITE_SETTINGS` concedido.
+- **Recientes reales**: no hay API pública completa → usa `UsageStatsManager` (permiso especial) +
+  pila de tareas propia; sé honesto en la UI.
+- **Pantalla dividida**: `FLAG_ACTIVITY_LAUNCH_ADJACENT` + `NEW_TASK` funciona cuando ya estás en
+  split; no prometas forzar split desde cero sin privilegios.
+- **Rol de launcher**: `RoleManager.ROLE_HOME` + `createRequestRoleIntent`, `CATEGORY_HOME`/`DEFAULT`.
+- **Lista de apps**: `LauncherApps.getActivityList()`; si necesitas más, `<queries>` o
+  `QUERY_ALL_PACKAGES` con justificación de Play.
+
+### 4.4 Panel de Compatibilidad Android (feature obligatoria de la app)
+Vista dentro de **Ajustes → Compatibilidad** con:
+- Selector **API 34 / 35 / 36** que **cambia el comportamiento simulado** (insets edge-to-edge,
+  gesto de predictive back, límites de FGS, live updates, aviso de 16 KB, restricciones de radios).
+- Checklist viva por versión con estados `pasa / aviso / falla` y explicación:
+  edge-to-edge e insets · sin orientación fija · resizability · predictive back · FGS `specialUse` ·
+  receivers exportados · PendingIntent inmutable · consentimiento de captura · progreso de
+  notificación · libs 16 KB · acceso a medios · multi-perfil · degradación sin privilegios.
+- Botón **«Exportar informe»** (JSON) con el resultado por API y las acciones pendientes.
+- Al cambiar de API, el launcher **se re-renderiza con los insets y el comportamiento de esa versión**.
+
+---
+
+## 5. CONTRATO `PlatformBridge` (HAL) — `src/bridge/types.ts`
+```ts
+export type PrivTier='none'|'shizuku-adb'|'shizuku-root'|'root';
+export type Engine='proot'|'chroot';
+export type EngineLabel='proot'|'chroot'|'chroot·userns';
+export type Cap='y'|'p'|'n';
+export type ApiLevel=34|35|36;
+
+export interface Insets{ top:number;bottom:number;left:number;right:number;ime:number;cutout:boolean }
+export interface WindowMetrics{ width:number;height:number;density:number;fontScale:number;
+  posture:'flat'|'half-opened'; hinge?:{x:number;y:number;w:number;h:number}; insets:Insets }
+
+export interface DeviceCaps{
+  api:ApiLevel; rootPresent:boolean; rootGranted:boolean;
+  shizukuInstalled:boolean; shizukuRunning:boolean; shizukuMode:'adb'|'root';
+  shizukuApi:number; shizukuPermission:'none'|'granted'|'denied'; shizukuBound:boolean;
+  userns:boolean;            // en Android suele ser FALSE: probar, no asumir
+  usernsProbe:'present'|'absent'|'denied';
+  selinux:'enforcing'|'permissive'|'unknown';
+  execFromDataAllowed:boolean;   // W^X (§11)
+  pageSize:4096|16384;
+  advancedProtection:boolean;
+  abi:'arm64-v8a'|'armeabi-v7a'|'x86_64';
+}
+
+export interface PrivilegeState{ tier:PrivTier; uid:number; canChroot:boolean; blockReason:string|null }
+
+export interface PrivilegeService{
+  probe():Promise<PrivilegeState>;
+  requestRoot():Promise<'granted'|'denied'|'unavailable'>;
+  revokeRoot():Promise<void>;
+  shizukuInstall():AsyncGenerator<Progress>;
+  shizukuStart(mode:'adb'|'root'):AsyncGenerator<Progress>;
+  shizukuRequestPermission():Promise<'granted'|'denied'>;
+  shizukuRevoke():Promise<void>; shizukuStop():Promise<void>;
+}
+export interface RuntimeService{
+  status():{engine:Engine;label:EngineLabel;running:boolean;uptimeMs:number};
+  migrate(to:Engine):AsyncGenerator<MigrateStep>;
+  start():AsyncGenerator<Progress>; stop():Promise<void>;
+  capabilities(e:Engine):Record<string,Cap>;
+}
+export interface PhoneControlService{
+  setBrightness(p:number):Promise<void>; setVolume(p:number):Promise<void>;
+  setRotation(m:'auto'|'portrait'|'landscape'):Promise<void>;   // rotación del SISTEMA, no del layout
+  setTimeout(s:number):Promise<void>;
+  toggle(k:'wifi'|'bt'|'data'|'airplane'|'hotspot'|'dnd'|'torch'|'loc'|'saver',on:boolean):
+    Promise<{ok:boolean;needsPanel?:boolean;needsPrivilege?:PrivTier}>;
+  battery():{level:number;charging:boolean};
+  screenshot():Promise<{ok:boolean;consentRequired:boolean}>;
+}
+export interface PackageService{ list():Promise<Pkg[]>; search(q:string):Promise<Pkg[]>;
+  install(n:string):AsyncGenerator<Progress>; remove(n:string):Promise<void>;
+  update(ns:string[]):AsyncGenerator<Progress> }
+export interface FileSystemService{ ls(p:string):Promise<FsNode[]>; cat(p:string):Promise<string>;
+  mkdir(p:string):Promise<void>; rm(p:string):Promise<void> }
+export interface ProcessService{ list():Promise<Proc[]>; kill(pid:number):Promise<void>;
+  services():Promise<Svc[]>; setService(id:string,on:boolean):Promise<void>;
+  metrics():AsyncGenerator<Metrics> }
+export interface ShellService{ exec(c:string,ctx:ShellCtx):AsyncGenerator<ShellLine>;
+  complete(p:string):string[] }
+export interface WindowBridge{ launchAndroidApp(pkg:string):Promise<void>;
+  splitScreen(a:string,b:string):Promise<{ok:boolean;reason?:string}>;
+  waylandInfo():{latencyMs:number;fps:number} }
+export interface ComplianceService{ report(api:ApiLevel):ComplianceRow[] }
+
+export interface PlatformBridge{
+  privileges:PrivilegeService; runtime:RuntimeService; phone:PhoneControlService;
+  packages:PackageService; fs:FileSystemService; processes:ProcessService;
+  shell:ShellService; windows:WindowBridge; compliance:ComplianceService;
+  windowMetrics():AsyncGenerator<WindowMetrics>;
+}
+export interface Progress{pct:number;msg:string}
+export interface MigrateStep{i:number;total:number;label:string;state:'pending'|'active'|'done'}
+```
+`MockBridge` implementa todo con latencias 120–800 ms y progreso por pasos; **la lógica de
+privilegios es determinista, nunca aleatoria**. Expón `window.__BROWKNOW_BRIDGE__` para inyectar
+otra implementación. `src/bridge/index.ts` elige `AndroidBridge` si existe el puente nativo.
+
+---
+
+## 6. MODELO DE PRIVILEGIOS (FUENTE DE VERDAD)
+```ts
+tier = rootPresent && rootGranted ? 'root'
+     : shizukuInstalled && shizukuRunning && shizukuBound
+         ? (shizukuMode==='root' ? 'shizuku-root' : 'shizuku-adb')
+     : 'none';
+uid  = (tier==='root'||tier==='shizuku-root') ? 0 : tier==='shizuku-adb' ? 2000 : 10241;
+canChroot = uid===0 || (tier==='shizuku-adb' && userns);
+engineLabel = engine==='chroot' ? (uid===0 ? 'chroot' : 'chroot·userns') : 'proot';
+```
+- **`userns` por defecto `false`**: en kernels Android suele no existir
+  `/proc/sys/kernel/unprivileged_userns_clone`. El probe debe distinguir `present/absent/denied`
+  y la UI debe etiquetar la vía userns como **experimental, dependiente del kernel**.
+- `blockReason` concreto y accionable: sin root ni Shizuku · servicio parado · permiso no concedido ·
+  uid 2000 sin `CAP_SYS_CHROOT` y kernel sin userns · Advanced Protection activo.
+- **Gating de paquetes**: `need 0` siempre · `need 1` exige `engine==='chroot'` ·
+  `need 2` exige `engine==='chroot' && uid===0`.
+- **Modal de elevación** al instalar algo bloqueado: explicación técnica + estado (motor, uid, tier) +
+  acciones reales (`Vincular Shizuku`, `Solicitar root`, `Migrar a chroot e instalar`). Tras elevar y
+  migrar, **reintenta la instalación automáticamente**.
+- **Reversión automática**: si estando en `chroot` se revoca root, se detiene/desinstala Shizuku,
+  se desactiva userns o se activa Advanced Protection → volver a `proot`, toast + línea en
+  `var/log/engine.log`. Nunca dejar un estado imposible en pantalla.
+
+---
+
+## 7. MATRIZ DE CAPACIDADES (tabla comparativa en la app)
+| Capacidad | proot | chroot uid 0 | chroot userns |
+|---|---|---|---|
+| Bind mounts reales | ~ emulado | ✓ | ✓ dentro del ns |
+| Namespaces (`unshare`) | ✕ | ✓ | ~ parcial |
+| cgroup v2 delegado | ✕ | ✓ | ✕ |
+| docker.io / containerd | ✕ | ✓ | ✕ |
+| systemd como PID 1 | ✕ | ✓ | ~ parcial |
+| Puertos < 1024 | ~ mapeado | ✓ | ~ dentro del ns |
+| iptables / nftables | ✕ | ✓ | ✕ |
+| Acceso a /sdcard | ~ SAF/FUSE | ✓ | ✓ |
+| Wayland + GPU | ✓ | ✓ | ✓ |
+| Rendimiento nativo | ~ 65–75 % | ✓ | ✓ |
+| Sobrevive al reinicio | ✓ | ~ re-mount | ~ re-vincular Shizuku |
+| Menor riesgo | ✓ | ~ medio | ✓ |
+
+Leyenda ✓ / ~ / ✕ con nota técnica por fila. **Nunca** afirmar que los APK se ejecutan dentro de
+Debian: las apps Android se lanzan por intents y se componen; lo que corre en el contenedor son
+binarios y apps gráficas Linux vía Wayland/X11.
+
+---
+
+## 8. CONTROL DEL TELÉFONO POR API Y PERMISO
+| Control | API | Sin privilegios | Shizuku ADB | Root |
+|---|---|---|---|---|
+| Brillo | `Settings.System.SCREEN_BRIGHTNESS` + `WRITE_SETTINGS` | ✓ | ✓ | ✓ |
+| Volumen | `AudioManager` | ✓ | ✓ | ✓ |
+| Rotación / auto-giro | `USER_ROTATION`, `ACCELEROMETER_ROTATION` | ✓ | ✓ | ✓ |
+| Tiempo de espera | `SCREEN_OFF_TIMEOUT` | ✓ | ✓ | ✓ |
+| Linterna | `CameraManager.setTorchMode` | ✓ (sin permiso CAMERA) | ✓ | ✓ |
+| No molestar | `setInterruptionFilter` + acceso a política | ✓ | ✓ | ✓ |
+| Wi-Fi / Datos / BT | restringido desde Android 10 | ✕ → `Settings.Panel` | ✓ | ✓ |
+| Modo avión | `Settings.Global` + broadcast | ✕ | ~ | ✓ |
+| Hotspot | `TetheringManager` | ✕ | ~ | ✓ |
+| Ubicación / ahorro | `Settings.Secure` / `PowerManager` | ✕ → panel | ✓ | ✓ |
+| Captura | `MediaProjection` (consentimiento por sesión) | ✓ | ✓ | ✓ |
+| Apps / drawer | `LauncherApps`, intents, `ROLE_HOME` | ✓ | ✓ | ✓ |
+| Avisos / shade | `NotificationListenerService` | ✓ (con permiso) | ✓ | ✓ |
+| Recientes | `UsageStatsManager` + pila propia | ~ | ~ | ✓ |
+
+---
+
+## 9. MÁQUINA DE ESTADOS DEL MOTOR
+`idle → checking → migrating(i/n) → running | reverted | blocked`
+
+**proot → chroot**: verificar privilegios (uid) → detener servicios → `mount -o bind` del rootfs
+*o* `unshare -Ur` → binds `/proc /sys /dev /dev/pts` → bind `/sdcard → /mnt/android` →
+`pivot_root` → reiniciar `sshd` y `wayland-bridge` → puente reconectado.
+**chroot → proot**: detener servicios → `umount -l` → liberar namespaces →
+`proot -r … -b /sdcard -b /proc -0` → traducción de syscalls activa → servicios → puente.
+
+Progreso visible con log y sonido por paso; cancelar revierte de forma segura; al terminar actualiza
+etiqueta de motor, uid, matriz, telemetría (chroot ≈ 18 % menos CPU) y avisos. Si `execFromDataAllowed`
+es `false` (§11), la migración **falla con diagnóstico claro** y sugiere la mitigación.
+
+---
+
+## 10. FLUJOS SHIZUKU Y ROOT
+**Shizuku** (`moe.shizuku.privileged.api`, API 13):
+1. No instalado → instalar (progreso, añade icono al drawer, aviso). Usa `PackageInstaller` con
+   confirmación del usuario en la Fase 2; nada de instalaciones silenciosas.
+2. Parado → **Iniciar por ADB** (depuración inalámbrica: emparejar → conectar → ejecutar starter →
+   **uid 2000**) o **Iniciar con root** (deshabilitado sin `su`; resultado **uid 0**).
+   Avisa: el servicio por ADB **muere al reiniciar**; con root persiste.
+3. Activo sin permiso → **diálogo tipo Android** con paquete solicitante, modo, API y uso previsto →
+   `Permitir siempre` / `Denegar`. Si el permiso no aparece por *ajustes restringidos*, guía al usuario.
+4. Vinculado → `Revocar` y `Detener` disponibles; ambos disparan la reversión de §6.
+5. Muestra siempre modo, uid, API, permiso, vinculado; y el impacto de Advanced Protection.
+
+**Root**: `Solicitar superusuario` → diálogo tipo Magisk (gestor, duración, riesgo medio) →
+`Conceder`/`Denegar`; `Revocar root` siempre accesible. Sin `su`, ofrece Shizuku como alternativa.
+
+**Ruta de elevación**: componente que calcula los pasos faltantes en orden, cada uno con botón
+ejecutable, terminando en «Aplicar chroot».
+
+---
+
+## 11. RESTRICCIONES DE EJECUCIÓN NATIVA (modelar y documentar)
+- **W^X / SELinux**: desde target 29 no se puede `exec()` de ficheros en el directorio de datos de la
+  app (`execute_no_trans` sobre `app_data_file`). Mitigación obligatoria en Fase 2: empaquetar
+  binarios como **`lib*.so` en `jniLibs`** con `extractNativeLibs=true` / `useLegacyPackaging=true`
+  y ejecutarlos desde **`nativeLibraryDir`**; el rootfs es solo datos. Si SELinux deniega la
+  ejecución de ELF del rootfs, **detectarlo, reportarlo y degradar** con mensaje accionable; documenta
+  que la vía «target 28» no es aceptable para Play.
+- **Páginas de 16 KB**: enlazar con `-Wl,-z,max-page-size=16384`, NDK r27+, verificar alineación de
+  cada `.so` y del APK. La app muestra el estado (`pageSize`, `alineado sí/no`) en Compatibilidad.
+- **SELinux**: leer `getenforce`; nunca afirmar `permissive` sin uid 0.
+- **userns**: probar existencia y permisos; ausencia ≠ error, es un estado válido que bloquea la vía
+  Shizuku-ADB→chroot.
+- **Almacenamiento**: rootfs en `getNoBackupFilesDir()`; `/sdcard` vía SAF/Photo Picker o Shizuku/root;
+  `MANAGE_EXTERNAL_STORAGE` solo con justificación explícita.
+
+---
+
+## 12. SISTEMA DE DISEÑO
+```css
+--and:#3DDC84; --deb:#FF2D6F; --shz:#6E8BFF; --violet:#A78BFA;
+--cyan:#35D6FF; --amber:#FFB020; --red:#FF3B5C; --lime:#C6FF4D;
+--ok:var(--and); --warn:var(--amber); --danger:var(--red); --info:var(--cyan);
+--ink:#04090C; --s0:#070F13; --s1:#0C1A20; --s2:#132831; --s3:#1D3A44;
+--warm:#221A16; --cool:#08151B;
+--tx:#EDF7F4; --tx2:#A6C1BD; --tx3:#75918E;
+--line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.055); --hi:rgba(255,255,255,.14);
+--r:clamp(14px,2.2cqi,26px); --icon:clamp(44px,13cqi,76px);
+--pad:clamp(10px,2.4cqi,20px); --gap:clamp(6px,1.4cqi,14px);
+--sh:0 20px 44px -20px rgba(0,0,0,.75),0 2px 10px -4px rgba(0,0,0,.5);
+--e:cubic-bezier(.2,.9,.25,1); --spring:cubic-bezier(.34,1.42,.5,1);
+```
+- **Codificación por mundo**: verde Android · rosa Debian · índigo Shizuku · ámbar root/aviso.
+  Consistente en iconos, badges, píldoras y gráficas.
+- Cristal en dos niveles (panel esmerilado vs tarjeta sólida), hairline superior, sombra ambiental.
+- Iconos squircle con degradado, brillo especular, badge de avisos e insignia de mundo.
+- **Motivo distintivo**: «núcleo dual», anillo SVG con arco según nivel de privilegio
+  (none 18 %, adb 55 %, root 100 %), punto orbitando y centro `PROOT`/`CHROOT` + uid. Tamaño en `cqi`.
+- 5 fondos generados (Ocaso petróleo, Cintas dual, Circuito Debian, Ámbar cálido, Índigo Shizuku)
+  con capas: degradado + ribbons + orbo + topografía + rejilla + partículas + viñeta + grano.
+- Movimiento: entradas escalonadas ~40 ms, `spring` al pulsar, transiciones 160–300 ms.
+  Respeta `prefers-reduced-motion`, `prefers-contrast` y `forced-colors`.
+- Soporta **claro/oscuro** y **RTL** sin duplicar hojas de estilo.
+
+---
+
+## 13. INVENTARIO DE PANTALLAS (todas con vacío / cargando / error / éxito)
+**Shell**: barra de estado (hora, píldora de motor, píldora de uid, radios, batería, avisos,
+`SIMULACIÓN`), dock adaptativo, navegación por gesto o 3 botones, cajón con búsqueda y pestañas
+(Todas/Android/Linux/Sistema/Recientes), bloqueo (reloj fluido, avisos, deslizar/knob), panel rápido
+(12 tiles + brillo/volumen + tarjeta de privilegios), multitarea, carpetas, menú contextual por
+pulsación larga, paleta ⌘/Ctrl+K, toasts con deshacer, modales, drawers, HUD, pantalla dividida con
+divisor arrastrable.
+
+**Apps (16), todas funcionales**:
+1. **Motor y privilegios** — pestañas *Motor · Privilegios · Capacidades · Diagnóstico*: gauge,
+   selector con gating, ruta de elevación, tarjetas Shizuku/root, entorno del kernel, cadena de
+   decisión, matriz y **9 sondas ejecutables** con veredicto ✓/~/✕.
+2. **Terminal** (§14) con teclas extra adaptativas, chips, autocompletado e historial.
+3. **Paquetes** — búsqueda, filtros, filtro por requisito, orden, selección múltiple, lote,
+   progreso por fila, **vistas guardadas**, ficha en drawer/panel, deshacer.
+4. **Archivos** — árbol, migas, lista/cuadrícula, filtro, crear carpeta, borrar con deshacer, visor
+   con resaltado.
+5. **Monitor** — 3 gráficas canvas (CPU 4 núcleos con guiones distintos y etiquetas directas, RAM
+   apilada, red ↓/↑), temperatura, procesos con kill+deshacer, servicios, pausa e intervalo.
+6. **Sesión Debian** — iniciar/detener, motor, rootfs, espacio, réplica APT, servicios, zona de riesgo.
+7. **Ajustes** — pantalla/sonido, conectividad (§8), aspecto, energía, **Compatibilidad Android (§4.4)**.
+8. **Shizuku** — estado, arranque ADB/root, permiso, apps que lo usan, notas de reinicio.
+9. **Calculadora** con historial. 10. **Notas** CRUD con autoguardado. 11. **Cámara** (visor, flash,
+rejilla, disparo → foto). 12. **Galería** (rejilla fluida, visor, borrar+deshacer). 13. **Música**
+(cola, play/pausa, anterior/siguiente, progreso real, seek). 14. **Mensajes** (2 hilos, respuesta
+automática). 15. **Navegador** (3 páginas sembradas). 16. **Reloj** (hora viva + cronómetro con vueltas).
+
+**Panel de control externo** (siempre visible, ≥ 14 herramientas en vivo): API 34/35/36, root
+presente, Shizuku instalado, userns, SELinux, modo Shizuku, `execFromDataAllowed`, pageSize,
+Advanced Protection, orientación (intercambio de ejes), presets de **relación de aspecto**, chasis
+redimensionable, «viewport real», fondo, acento, tamaño de icono, densidad, radio, cristal,
+desenfoque, tipografía, vida del fondo, partículas, velocidad, volumen, animaciones, vibración,
+nav 3 botones, aleatorio, restablecer, exportar JSON, copiar tokens CSS, dividir, bloquear.
+En pantallas estrechas es una **franja inferior desplazable, nunca escondida en un modal**.
+
+---
+
+## 14. TERMINAL
+Prompt `root@browknow:~#` con uid 0, si no `browknow@browknow:~$`. Cursor de bloque, historial ↑/↓,
+**Tab** autocompleta, **Ctrl+L** limpia. El input **nunca queda bajo el teclado** (§3.4).
+
+`help` · `neofetch` (logo ASCII + OS/base/núcleo/**API**/motor/privilegio/uid/Shizuku/SELinux/userns/
+pageSize/uptime/paquetes/RAM/puente) · `priv status|probe` · `shizuku status|start|bind|unbind|stop` ·
+`su` · `runtime proot|chroot` · `diag [id]` · `compat [34|35|36]` · `insets` · `metrics` ·
+`id` · `whoami` · `uname -a` · `uptime` · `free` · `df` · `ps` · `top` ·
+`ls [-l]` · `cd` · `cat` · `pwd` · `echo` · `history` · `clear` ·
+`apt update|upgrade|install|remove|search|list [--installed]|show` ·
+`mount` · `unshare -Ur` · `docker` · `systemctl status|start|stop <svc>` ·
+`apk list` · `launch <app>` · `open <app>` · `split <app>` ·
+`wifi|bt|data|dnd|torch|hotspot|loc on|off` · `brightness <0-100>` · `volume <0-100>` ·
+`rotate [auto|portrait|landscape]` · `screenshot` · `linux start|stop|status` ·
+`press <fondo>` · `ping <host>` · `sudo <cmd>` · `exit`
+
+Sondas: `chroot, bind, userns, cgroup, net, port, docker, sdcard, gpu` (+ `exec` y `pagesize`),
+con veredicto coherente con motor + uid + userns + `execFromDataAllowed` + API.
+Errores con formato bash real y sugerencia.
+
+---
+
+## 15. DATOS SEMILLA
+**Paquetes (23)** `name, ver, MB, cat, desc, deps, installed, newVer, need, pop`:
+neofetch 7.1.0-2/0.4/Sistema/0/inst · htop 3.3.0-1/1.2/Sistema/0/inst→3.3.0-2 · git 2.45.2-1/38.6/Desarrollo/0/inst ·
+python3 3.12.4-1/92.4/Lenguajes/0/inst · nodejs 22.6.0-1/64.1/Lenguajes/0 · rustc 1.81.0-1/210.8/Lenguajes/0/inst ·
+cargo 1.81.0-1/42.3/Desarrollo/0/inst · clang 18.1.8-1/320.5/Desarrollo/0 · ffmpeg 7.0.2-1/58.9/Multimedia/0 ·
+nginx 1.26.2-1/6.4/Red/0 · openssh-server 9.8p1-1/4.2/Red/0/inst · tmux 3.4-1/1.1/Utilidades/0/inst ·
+vim 9.1.0-1/18.7/Utilidades/0/inst→9.1.0-2 · curl 8.9.1-1/2.3/Red/0/inst · zsh 5.9-1/8.9/Utilidades/0 ·
+nmap 7.95-1/22.4/Red/0 · **docker.io 26.1.4-1/148.2/Sistema/need 2** · postgresql 16.4-1/96.7/Datos/0 ·
+sqlite3 3.46.0-1/5.8/Datos/0/inst · mpv 0.38.0-1/24.6/Multimedia/0 · **ufw 0.36.2-1/1.9/Red/need 2** ·
+**systemd 256.5-1/36.2/Sistema/need 2** · build-essential 12.10/112.4/Desarrollo/0→12.11.
+
+**Apps**: engine, terminal, packages, files, monitor, session, settings, shizuku, calc, notes, camera,
+gallery, music, messages(2 avisos), browser, clock. Dock inicial: terminal, messages, camera, browser.
+**FS**: `/home/browknow/{proyectos/browknow-core/{main.rs,Cargo.toml},descargas,notas.md,launcher.toml,.bashrc}`,
+`/etc/{os-release,hosts,apt/sources.list}`, `/var/log/engine.log`, `/sdcard/{DCIM,Download,Music}`, `/tmp`.
+`main.rs` muestra el `match` de privilegios de §6.
+**Procesos**: rust-core(1), proot-init(42), wayland-bridge(118), launcher-shell(204), bash(311),
+sshd(402), android-bridge(488), tmux(640). **Servicios**: sshd:8022, wayland-bridge, pulseaudio, cron.
+Avisos (3), notas (2), fotos (3), pistas (4), hilos (2), páginas (3). Todo en español y creíble.
+
+---
+
+## 16. INTERACCIONES TRANSVERSALES
+- **Gestos**: arriba en home → cajón; abajo → panel rápido; izquierda/derecha → páginas; arriba en
+  bloqueo → desbloquear; **borde izquierdo/derecho → atrás con anticipación visual (predictive back)**.
+- **Pulsación larga** → menú contextual (abrir, dividir, anclar, mover, info, quitar).
+  **Arrastrar para reordenar** iconos con alternativa accesible por menú y por teclado.
+- **Deshacer** real en: borrar paquete/fichero/nota/foto, matar proceso, limpiar avisos, quitar del
+  inicio, borrar vista guardada, eliminar rootfs.
+- Atajos: ⌘/Ctrl+K, Esc cierra capa o vuelve, ↑/↓/Tab/Ctrl+L en terminal, Enter en inputs.
+- Bloqueo por inactividad según timeout; reloj y batería vivos; carga simulada.
+- **Sonido** WebAudio propio (toque, tecla, éxito, error, obturador, arranque, concesión),
+  **activo por defecto con silenciador visible**, contexto creado en el primer gesto; `dnd` silencia
+  todo salvo desbloqueo/concesión. Vibración opcional.
+
+---
+
+## 17. MÓDULO OPCIONAL: ASISTENTE GEMINI
+«Ask BrowKnow»: lenguaje natural → **comandos propuestos**, no prosa. System prompt: experto en
+Debian arm64, proot/chroot, Shizuku y APIs de Android 14–16; responde **solo** JSON
+`{"commands":[{"cmd","why","risk":"low|medium|high","needsPrivilege":"none|chroot|root","minApi":34}]}`.
+La UI muestra comando, motivo, riesgo y API mínima; **nada se ejecuta sin confirmación**; lo
+destructivo o que exija uid 0 se bloquea si el tier no lo permite y ofrece la ruta de elevación.
+Sin API key, degrada a catálogo local y lo indica.
+
+---
+
+## 18. PERSISTENCIA
+`localStorage` versionado: `bk3.cfg`, `bk3.device`, `bk3.priv`, `bk3.engine`, `bk3.pkgs`, `bk3.notes`,
+`bk3.views`, `bk3.dock`, `bk3.home`, `bk3.preview` (solo **relación de aspecto**, nunca px).
+Migración segura de esquema, `try/catch` siempre, botón **Restablecer** sin romper la sesión.
+
+---
+
+## 19. ACCESIBILIDAD Y RENDIMIENTO
+Contraste AA · `aria-label` en botones de icono · `role="switch"`+`aria-checked` · foco visible ·
+navegación por teclado en paleta/listas/diálogos · `aria-live` en toasts · **font-scale 200 % sin
+solapes ni recortes** · RTL · `prefers-reduced-motion` · objetivos táctiles ≥ 48 dp ·
+sin animaciones infinitas costosas · un rAF · sin fugas de timers ni listeners.
+
+---
+
+## 20. ESTRUCTURA
+```
+src/
+  bridge/{types.ts,mock.ts,android.ts,compliance.ts,index.ts}
+  layout/{useAdaptive.ts,useInsets.ts,usePredictiveBack.ts,Preview.tsx}
+  state/{store.ts,selectors.ts,persistence.ts}
+  design/{tokens.css,Sprite.tsx,primitives.tsx}
+  shell/{Launcher,StatusBar,Dock,NavBar,Shade,Drawer,Recents,Lock,Palette,ContextMenu,Toasts,Split}.tsx
+  widgets/{CoreGauge,SessionCard,ClockCard,StorageCard,BridgeCard}.tsx
+  apps/{engine,terminal,packages,files,monitor,session,settings,shizuku,calc,notes,camera,gallery,
+        music,messages,browser,clock}/*
+  studio/{ControlPanel.tsx,export.ts}
+  App.tsx main.tsx
+README.md  (arquitectura · contrato del puente · matriz Android 14/15/16 · W^X y 16 KB · Fase 2)
+```
+
+---
+
+## 21. ORDEN DE CONSTRUCCIÓN
+1. Tokens fluidos + sprite + primitivas + **`useAdaptive`/`useInsets`** + chasis redimensionable.
+2. `types.ts` + `MockBridge` + store (privilegios, motor y API primero).
+3. Shell completo con reflujo por atributos.
+4. **Motor y privilegios** (Shizuku/root, migración, matriz, sondas).
+5. **Compatibilidad Android** (§4.4) con cambio de comportamiento por API.
+6. Terminal → Paquetes → Archivos → Monitor → Sesión → Ajustes.
+7. Apps Android restantes.
+8. Panel externo + exportación.
+9. Pulido: sonido, gestos, predictive back, drag, accesibilidad, rendimiento, README.
+
+---
+
+## 22. CRITERIOS DE ACEPTACIÓN
+**Privilegios y motor**
+1. Sin root ni Shizuku → `chroot` bloqueado con motivo y ruta de elevación.
+2. Shizuku ADB vinculado → uid 2000; `userns=false` ⇒ `canChroot=false`; al habilitar userns ⇒
+   `canChroot=true` y etiqueta `chroot·userns` con aviso de «dependiente del kernel».
+3. Shizuku root o `su` concedido → uid 0, `chroot`, docker/ufw/systemd instalables.
+4. `docker.io` con ADB+userns **sigue bloqueado** (`need 2`).
+5. Tras elevar y migrar, el paquete pendiente **se instala solo**.
+6. Revocar root/Shizuku, desactivar userns o activar Advanced Protection en chroot → **reversión a
+   proot** + aviso + log.
+7. `execFromDataAllowed=false` → la migración falla con diagnóstico W^X y mitigación sugerida.
+8. Las sondas devuelven veredictos coherentes; «Ejecutar todo» las recorre.
+
+**Layout sin resoluciones fijadas**
+9. **Búsqueda en el código: cero constantes de resolución** (`400`, `860`, `302`, `76`, `346`, `224`)
+   usadas como dimensiones de layout; cero `@media (device-width)`; cero `100vh` a secas.
+10. Reflujo correcto y **sin scroll horizontal ni recortes** en estos contenedores (dp):
+    `320×480` (multi-ventana), `360×640`, `412×915`, `600×960`, `840×1200`, `1280×800`,
+    `1600×1000`, `1024×600` (split horizontal), `700×700` (cuadrado), `2560×1440`.
+11. **Redimensionar en vivo** (arrastrar el chasis, plegar/desplegar, entrar/salir de split, abrir el
+    teclado) reorganiza dock, widgets, paneles y columnas **sin recargar** y sin estados rotos.
+12. `posture=square` produce un layout propio (ni vertical ni apaisado forzado).
+13. Font-scale 200 % y RTL: sin solapes, sin texto truncado crítico, objetivos ≥ 48 dp.
+14. Insets aplicados: nada bajo cutout, barra de gestos o IME.
+
+**Android 14/15/16**
+15. Cambiar a API 35/36 activa edge-to-edge real y el gesto de predictive back; a 34 permite el
+    comportamiento anterior; el Panel de Compatibilidad refleja cada cambio con pasa/aviso/falla.
+16. El informe exportado lista por API el estado de los 12 checks de §4.4.
+17. `pageSize=16384` con libs no alineadas ⇒ aviso visible en Compatibilidad y en `diag pagesize`.
+
+**General**
+18. Ningún botón muerto, ningún `TODO`, ningún `alert/confirm/prompt`, ningún relleno.
+19. Persistencia tras recargar; Restablecer, exportar JSON y copiar CSS funcionan.
+20. `README.md` documenta el contrato, la matriz 14/15/16, W^X, 16 KB y la ruta a Fase 2.
+
+---
+
+## 23. PROHIBICIONES
+No landing page ni galería de capturas: **es el sistema en uso**. No afirmar que la web rootear un
+teléfono ni que ejecuta APKs dentro de Debian. No inventar APIs. No fijar resoluciones, orientaciones
+ni densidades. No dejar la lógica de privilegios en la UI. No dependencias pesadas ni imágenes remotas.
+
+---
+
+## APÉNDICE A · PROMPT DE FASE 2 (nativo, para otro agente/IDE)
+> Genera **BrowKnowLauncher** nativo: **UI Flutter** (layouts por `MediaQuery.sizeOf` +
+> `WindowSizeClass`, `OrientationBuilder` solo como pista, **sin resoluciones ni orientación fija**),
+> **núcleo Rust** `browknow-core` (`Runtime::{Proot,Chroot,ChrootUserns}`, `Privilege::probe()`,
+> montaje de rootfs Debian 13 arm64, binds, `pivot_root`, `proot -r -b -0`, servicios, compositor
+> Wayland) vía **`flutter_rust_bridge` v2**; **capa Kotlin** con:
+> `compileSdk/targetSdk 36`, `minSdk 26`, NDK r27+, AGP 8.6+.
+> **Manifest**: `HomeActivity` con `CATEGORY_HOME`+`DEFAULT`, `resizeableActivity="true"`,
+> **sin `screenOrientation` ni `maxAspectRatio`**, `enableOnBackInvokedCallback="true"`,
+> `extractNativeLibs="true"`/`useLegacyPackaging=true`, `allowBackup=false` + `dataExtractionRules`,
+> servicio foreground **`specialUse`** con `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` justificado,
+> `NotificationListenerService`, `RoleManager.ROLE_HOME`.
+> **Permisos**: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`,
+> `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `BLUETOOTH_CONNECT`, `MODIFY_AUDIO_SETTINGS`,
+> `WRITE_SETTINGS`, `ACCESS_NOTIFICATION_POLICY`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE`, `WAKE_LOCK`,
+> `REQUEST_INSTALL_PACKAGES`, `PACKAGE_USAGE_STATS` (especial), `<queries>`/`QUERY_ALL_PACKAGES`
+> justificado; nada de `SCHEDULE_EXACT_ALARM` para keepalive.
+> **Shizuku**: `dev.rikka.shizuku:api`+`provider`, `getUid()`, `checkSelfPermission()`,
+> `requestPermission()`, `bindUserService()`; arranque por ADB inalámbrico o root; manejo de
+> *ajustes restringidos* y de Advanced Protection.
+> **Plataforma**: edge-to-edge con insets manuales (status/nav/IME/cutout), predictive back con
+> `OnBackInvokedDispatcher`, `registerReceiver` con flags exportados, `PendingIntent.FLAG_IMMUTABLE`,
+> `MediaProjection` con consentimiento por sesión, `Notification.ProgressStyle` (36) con fallback,
+> `WindowInfoTracker` para plegables, `LauncherApps` multi-perfil (Private Space),
+> `Settings.Panel` para radios restringidas, `UsageStatsManager` para recientes,
+> `FLAG_ACTIVITY_LAUNCH_ADJACENT` para split.
+> **Nativo**: binarios como `lib*.so` en `jniLibs` ejecutados desde `nativeLibraryDir` (W^X),
+> rootfs en `getNoBackupFilesDir()`, enlace con `-Wl,-z,max-page-size=16384` y verificación de
+> alineación de `.so`/APK; detectar denegaciones SELinux y degradar con diagnóstico.
+> Implementa **exactamente** §§6–11 (privilegios, matriz, gating, reversión, migración).
+> Tests unitarios del árbol de privilegios y del gating; tests de instrumentación en
+> multi-ventana, freeform, plegable plegado/desplegado, font-scale 200 %, RTL y API 34/35/36.
+> El contrato `PlatformBridge` de la Fase 1 debe mapearse 1:1 a `MethodChannel`/API Rust.
+
+## APÉNDICE B · MATRIZ DE PRUEBAS DE TAMAÑO (rangos, no dispositivos)
+| Rango del contenedor (dp) | Postura | Debe ocurrir |
+|---|---|---|
+| `shortSide < 360` | cualquiera | ultra-compacto: 3 columnas, etiquetas cortas, dock mínimo, paneles a pantalla completa |
+| `w < 600`, `h ≥ 600` | portrait | widgets apilados, dock inferior, shade superior |
+| `w < 600`, `h < 460` | landscape | dock inferior compacto, widgets en scroller horizontal, sin recortes |
+| `600 ≤ w < 840` | landscape/square | dock-riel, widgets en columna, paneles laterales |
+| `840 ≤ w < 1200` | cualquiera | columna de widgets + rejilla ancha, 2 columnas en apps de datos |
+| `w ≥ 1200` | cualquiera | list-detail persistente, 3 columnas donde aporte, dock-riel |
+| transición en vivo | — | reflujo sin recarga, sin perder estado ni foco, sin parpadeo |
+````

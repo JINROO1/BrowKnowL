@@ -1,0 +1,638 @@
+package com.browknow.launcher.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.browknow.launcher.apps.AppWindowFrame
+import com.browknow.launcher.apps.BrowserApp
+import com.browknow.launcher.apps.CalcApp
+import com.browknow.launcher.apps.CameraApp
+import com.browknow.launcher.apps.ClockApp
+import com.browknow.launcher.apps.EngineApp
+import com.browknow.launcher.apps.FilesApp
+import com.browknow.launcher.apps.GalleryApp
+import com.browknow.launcher.apps.MessagesApp
+import com.browknow.launcher.apps.MonitorApp
+import com.browknow.launcher.apps.MusicApp
+import com.browknow.launcher.apps.NotesApp
+import com.browknow.launcher.apps.PackagesApp
+import com.browknow.launcher.apps.SessionApp
+import com.browknow.launcher.apps.SettingsApp
+import com.browknow.launcher.apps.ShizukuApp
+import com.browknow.launcher.apps.TerminalApp
+import com.browknow.launcher.bridge.AppId
+import com.browknow.launcher.bridge.Engine
+import com.browknow.launcher.bridge.ShizukuMode
+import com.browknow.launcher.design.BrowKnowWallpaper
+import com.browknow.launcher.design.ToastHost
+import com.browknow.launcher.design.accentColorFor
+import com.browknow.launcher.layout.BkPosture
+import com.browknow.launcher.layout.LocalAdaptiveMetrics
+import com.browknow.launcher.layout.computeAdaptiveMetrics
+import com.browknow.launcher.platform.AndroidSystemBridge
+import com.browknow.launcher.state.LauncherUiState
+import com.browknow.launcher.state.LauncherViewModel
+import com.browknow.launcher.state.addCalcHistory
+import com.browknow.launcher.state.applyCustomWallpaperToSystem
+import com.browknow.launcher.state.cancelDistroDownload
+import com.browknow.launcher.state.capturePhoto
+import com.browknow.launcher.state.clearCustomWallpaper
+import com.browknow.launcher.state.clearTerminal
+import com.browknow.launcher.state.createRealFolder
+import com.browknow.launcher.state.deleteNote
+import com.browknow.launcher.state.deletePhoto
+import com.browknow.launcher.state.deletePkgView
+import com.browknow.launcher.state.deleteRealFsNode
+import com.browknow.launcher.state.dismissElevationModal
+import com.browknow.launcher.state.downloadAndInstallDistro
+import com.browknow.launcher.state.execProotShell
+import com.browknow.launcher.state.execRealDeviceShell
+import com.browknow.launcher.state.importRootfsFromUri
+import com.browknow.launcher.state.killProcess
+import com.browknow.launcher.state.lapStopwatch
+import com.browknow.launcher.state.launchDeviceApp
+import com.browknow.launcher.state.markThreadRead
+import com.browknow.launcher.state.moveWidget
+import com.browknow.launcher.state.navigateRealFs
+import com.browknow.launcher.state.openDeviceAppInfo
+import com.browknow.launcher.state.pickCustomWallpaper
+import com.browknow.launcher.state.refreshDistroCatalog
+import com.browknow.launcher.state.refreshPermissionsAudit
+import com.browknow.launcher.state.refreshRealDevice
+import com.browknow.launcher.state.removeInstalledRootfs
+import com.browknow.launcher.state.removePackage
+import com.browknow.launcher.state.requestInstallPackage
+import com.browknow.launcher.state.resetStopwatch
+import com.browknow.launcher.state.resetWidgets
+import com.browknow.launcher.state.saveNote
+import com.browknow.launcher.state.savePkgView
+import com.browknow.launcher.state.seekMusic
+import com.browknow.launcher.state.selectBrowserPage
+import com.browknow.launcher.state.selectTrack
+import com.browknow.launcher.state.sendMessage
+import com.browknow.launcher.state.setTelemetryInterval
+import com.browknow.launcher.state.setTelemetryPaused
+import com.browknow.launcher.state.setWidgetConfigOpen
+import com.browknow.launcher.state.skipTrack
+import com.browknow.launcher.state.submitTerminalCommand
+import com.browknow.launcher.state.testProotReal
+import com.browknow.launcher.state.toggleForegroundService
+import com.browknow.launcher.state.toggleMusic
+import com.browknow.launcher.state.toggleService
+import com.browknow.launcher.state.toggleStopwatch
+import com.browknow.launcher.state.toggleWidgetEnabled
+import com.browknow.launcher.state.toggleWidgetSpan
+import com.browknow.launcher.state.tryRealRootCheck
+import com.browknow.launcher.state.updateAllPackages
+import com.browknow.launcher.state.completeOnboarding
+import com.browknow.launcher.state.openOnboardingWizard
+import com.browknow.launcher.state.setOnboardingStep
+import com.browknow.launcher.platform.PermissionAudit
+import com.browknow.launcher.studio.StudioControlPanel
+import com.browknow.launcher.ui.theme.BrowKnowTheme
+
+@Composable
+fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val accent = accentColorFor(state.config.accent)
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var runtimeRequestedOnStart by rememberSaveable { mutableStateOf(false) }
+    var startupPermDismissed by rememberSaveable { mutableStateOf(false) }
+    var runtimeFlowDone by remember { mutableStateOf(false) }
+
+    val runtimePermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        runtimeFlowDone = true
+        vm.refreshPermissionsAudit()
+    }
+
+    LaunchedEffect(state.onboardingVisible) {
+        if (!state.onboardingVisible) {
+            if (!runtimeRequestedOnStart) {
+                runtimeRequestedOnStart = true
+                val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
+                if (missing.isNotEmpty()) {
+                    runtimePermLauncher.launch(missing)
+                } else {
+                    runtimeFlowDone = true
+                }
+            } else {
+                runtimeFlowDone = true
+            }
+            vm.refreshPermissionsAudit()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshPermissionsAudit()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val hasMissingSpecialPerms = state.permissions.any { it.settingsIntent != null && !it.granted }
+    val showStartupPermOverlay = !state.onboardingVisible && runtimeFlowDone && !startupPermDismissed && hasMissingSpecialPerms
+
+    BackHandler(
+        enabled = state.onboardingVisible || showStartupPermOverlay || state.activeApp != null || state.drawerOpen || state.shadeOpen ||
+            state.recentsOpen || state.paletteOpen || state.studioOpen ||
+            state.widgetConfigOpen || state.contextMenuApp != null ||
+            state.elevationModalPkg != null || state.showShizukuPermDialog ||
+            state.showRootDialog || state.exportedJsonPreview != null
+    ) {
+        when {
+            state.onboardingVisible && state.onboardingStep > 0 -> vm.setOnboardingStep(state.onboardingStep - 1)
+            state.onboardingVisible -> vm.completeOnboarding()
+            showStartupPermOverlay -> startupPermDismissed = true
+            else -> vm.closeOverlaysOrBack()
+        }
+    }
+
+    BrowKnowTheme(
+        darkTheme = state.config.darkTheme,
+        accent = accent,
+        glassOpacity = state.config.glassOpacity
+    ) {
+        val ratio = state.config.previewPreset.ratio
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (ratio != null) Color(0xFF030608) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            val shellModifier = if (ratio != null) {
+                Modifier.padding(10.dp).aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 1f)
+            } else Modifier.fillMaxSize()
+
+            Surface(
+                modifier = shellModifier,
+                shape = if (ratio != null) RoundedCornerShape(28.dp) else RoundedCornerShape(0.dp),
+                border = if (ratio != null) BorderStroke(1.5.dp, Color.White.copy(alpha = 0.2f)) else null,
+                color = Color.Transparent
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val metrics = computeAdaptiveMetrics(
+                        widthDp = maxWidth.value,
+                        heightDp = maxHeight.value,
+                        userIconScale = state.config.iconScale,
+                        compactDensity = state.config.compactDensity
+                    )
+                    CompositionLocalProvider(LocalAdaptiveMetrics provides metrics) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            BrowKnowWallpaper(
+                                preset = state.config.wallpaper,
+                                darkTheme = state.config.darkTheme,
+                                particlesEnabled = state.config.particlesEnabled,
+                                animationsEnabled = state.config.animationsEnabled,
+                                customBitmap = state.customWallpaperBitmap,
+                                useCustomWallpaper = state.config.useCustomWallpaper,
+                                wallpaperDim = state.config.wallpaperDim
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                            ) {
+                                StatusBar(
+                                    state = state,
+                                    onOpenShade = { vm.setShadeOpen(true) },
+                                    onToggleSound = { vm.updateConfig { it.copy(soundEnabled = !it.soundEnabled) } },
+                                    onOpenStudio = { vm.setStudioOpen(true) }
+                                )
+
+                                if (metrics.dockRail) {
+                                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        AdaptiveDock(
+                                            apps = state.dockApps,
+                                            isRail = true,
+                                            unreadMessages = state.unreadMessagesCount,
+                                            updatesCount = state.availableUpdatesCount,
+                                            onOpenApp = vm::openApp,
+                                            onOpenDrawer = { vm.setDrawerOpen(true) }
+                                        )
+                                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                            WorkspaceContent(state, vm)
+                                        }
+                                    }
+                                } else {
+                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                        WorkspaceContent(state, vm)
+                                    }
+                                    if (state.activeApp == null) {
+                                        AdaptiveDock(
+                                            apps = state.dockApps,
+                                            isRail = false,
+                                            unreadMessages = state.unreadMessagesCount,
+                                            updatesCount = state.availableUpdatesCount,
+                                            onOpenApp = vm::openApp,
+                                            onOpenDrawer = { vm.setDrawerOpen(true) }
+                                        )
+                                    }
+                                }
+
+                                BottomNavBar(
+                                    threeButtons = state.config.navThreeButtons,
+                                    onBack = { vm.closeOverlaysOrBack() },
+                                    onHome = vm::goHome,
+                                    onRecents = { vm.setRecentsOpen(true) }
+                                )
+                            }
+
+                            AnimatedVisibility(visible = state.drawerOpen, enter = fadeIn(), exit = fadeOut()) {
+                                AppDrawerOverlay(
+                                    state = state,
+                                    onOpenApp = vm::openApp,
+                                    onLongPressApp = vm::setContextMenuApp,
+                                    onLaunchDeviceApp = vm::launchDeviceApp,
+                                    onOpenDeviceAppInfo = vm::openDeviceAppInfo,
+                                    onClose = { vm.setDrawerOpen(false) }
+                                )
+                            }
+                            AnimatedVisibility(visible = state.widgetConfigOpen, enter = fadeIn(), exit = fadeOut()) {
+                                WidgetConfiguratorOverlay(
+                                    widgets = state.widgets,
+                                    onToggleEnabled = vm::toggleWidgetEnabled,
+                                    onToggleSpan = vm::toggleWidgetSpan,
+                                    onMove = vm::moveWidget,
+                                    onReset = vm::resetWidgets,
+                                    onClose = { vm.setWidgetConfigOpen(false) }
+                                )
+                            }
+                            AnimatedVisibility(visible = state.shadeOpen, enter = fadeIn(), exit = fadeOut()) {
+                                QuickSettingsShade(
+                                    state = state,
+                                    onClose = { vm.setShadeOpen(false) },
+                                    onToggle = vm::togglePhoneControl,
+                                    onBrightness = vm::setBrightness,
+                                    onVolume = vm::setVolume,
+                                    onRotateCycle = {
+                                        val next = when (state.phone.rotationMode) {
+                                            "auto" -> "portrait"
+                                            "portrait" -> "landscape"
+                                            else -> "auto"
+                                        }
+                                        vm.setRotationMode(next)
+                                    },
+                                    onScreenshot = {
+                                        vm.capturePhoto(0)
+                                        vm.setShadeOpen(false)
+                                    },
+                                    onOpenEngine = { vm.openApp(AppId.ENGINE) },
+                                    onDismissNotif = vm::dismissNotification,
+                                    onClearNotifs = vm::clearNotifications
+                                )
+                            }
+                            AnimatedVisibility(visible = state.recentsOpen, enter = fadeIn(), exit = fadeOut()) {
+                                RecentsOverlay(
+                                    state = state,
+                                    onOpenApp = vm::openApp,
+                                    onSplitApp = vm::setSplitApp,
+                                    onLaunchDeviceApp = vm::launchDeviceApp,
+                                    onClose = { vm.setRecentsOpen(false) }
+                                )
+                            }
+                            AnimatedVisibility(visible = state.paletteOpen, enter = fadeIn(), exit = fadeOut()) {
+                                CommandPaletteOverlay(
+                                    state = state,
+                                    onOpenApp = vm::openApp,
+                                    onRunAction = { id ->
+                                        vm.setPaletteOpen(false)
+                                        when (id) {
+                                            "engine_chroot" -> vm.migrateEngine(Engine.CHROOT)
+                                            "engine_proot" -> vm.migrateEngine(Engine.PROOT)
+                                            "shizuku_adb" -> vm.shizukuStart(ShizukuMode.ADB)
+                                            "request_root" -> vm.requestRootDialog()
+                                            "run_probes" -> { vm.setEngineTab(3); vm.openApp(AppId.ENGINE); vm.runAllProbes() }
+                                            "open_compat" -> { vm.setSettingsTab(3); vm.openApp(AppId.SETTINGS) }
+                                            "open_studio" -> vm.setStudioOpen(true)
+                                            "lock" -> vm.setLocked(true)
+                                        }
+                                    },
+                                    onClose = { vm.setPaletteOpen(false) }
+                                )
+                            }
+                            AnimatedVisibility(visible = state.studioOpen, enter = fadeIn(), exit = fadeOut()) {
+                                StudioControlPanel(
+                                    state = state,
+                                    onClose = { vm.setStudioOpen(false) },
+                                    onUpdateCaps = vm::updateCaps,
+                                    onUpdateConfig = vm::updateConfig,
+                                    onExportJson = vm::exportComplianceReport,
+                                    onRandomize = vm::randomizeAppearance,
+                                    onReset = vm::resetAll,
+                                    onLock = { vm.setStudioOpen(false); vm.setLocked(true) }
+                                )
+                            }
+                            AnimatedVisibility(visible = state.locked, enter = fadeIn(), exit = fadeOut()) {
+                                LockScreenOverlay(state = state, onUnlock = { vm.setLocked(false) })
+                            }
+
+                            ElevationDialogs(
+                                state = state,
+                                onDismissElevation = vm::dismissElevationModal,
+                                onShizukuStart = vm::shizukuStart,
+                                onShizukuBind = vm::shizukuRequestPermission,
+                                onRequestRoot = vm::requestRootDialog,
+                                onMigrateChroot = { pkg -> vm.migrateEngine(Engine.CHROOT, autoInstallPending = pkg) },
+                                onResolveShizukuPerm = vm::resolveShizukuPermission,
+                                onResolveRoot = vm::resolveRootDialog,
+                                onDismissExport = vm::dismissExportPreview,
+                                onDismissContext = { vm.setContextMenuApp(null) },
+                                onContextOpen = vm::openApp,
+                                onContextSplit = vm::setSplitApp,
+                                onContextPin = vm::togglePinToDock
+                            )
+
+                            AnimatedVisibility(visible = showStartupPermOverlay, enter = fadeIn(), exit = fadeOut()) {
+                                StartupPermissionsOverlay(
+                                    permissions = state.permissions,
+                                    onRequestRuntimeAgain = {
+                                        val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
+                                        if (missing.isNotEmpty()) runtimePermLauncher.launch(missing)
+                                    },
+                                    onRefresh = vm::refreshPermissionsAudit,
+                                    onDismiss = { startupPermDismissed = true }
+                                )
+                            }
+
+                            AnimatedVisibility(visible = state.onboardingVisible, enter = fadeIn(), exit = fadeOut()) {
+                                OnboardingWelcomeOverlay(
+                                    state = state,
+                                    onStepChange = vm::setOnboardingStep,
+                                    onRequestRuntimePerms = {
+                                        val missing = PermissionAudit.runtimePermissionsToRequest(ctx)
+                                        if (missing.isNotEmpty()) {
+                                            runtimeRequestedOnStart = true
+                                            runtimePermLauncher.launch(missing)
+                                        }
+                                    },
+                                    onRefreshPerms = vm::refreshPermissionsAudit,
+                                    onSelectEngine = { target -> vm.migrateEngine(target) },
+                                    onTryRealRoot = vm::tryRealRootCheck,
+                                    onRevokeRoot = vm::revokeRoot,
+                                    onShizukuStart = vm::shizukuStart,
+                                    onShizukuBind = vm::shizukuRequestPermission,
+                                    onShizukuStop = vm::shizukuStop,
+                                    onOpenShizukuApp = {
+                                        if (!AndroidSystemBridge(vm.getApplication()).openShizukuApp()) {
+                                            vm.showToast("Shizuku no está instalado en este dispositivo.", "warn")
+                                        }
+                                    },
+                                    onRefreshDevice = vm::refreshRealDevice,
+                                    onRefreshCatalog = vm::refreshDistroCatalog,
+                                    onDownloadDistro = vm::downloadAndInstallDistro,
+                                    onCancelDistro = vm::cancelDistroDownload,
+                                    onImportRootfs = vm::importRootfsFromUri,
+                                    onRemoveRootfs = vm::removeInstalledRootfs,
+                                    onTestProot = vm::testProotReal,
+                                    onToggleDark = { d -> vm.updateConfig { it.copy(darkTheme = d) } },
+                                    onSetWallpaper = { w -> vm.updateConfig { it.copy(wallpaper = w, useCustomWallpaper = false) } },
+                                    onPickCustomWallpaper = vm::pickCustomWallpaper,
+                                    onClearCustomWallpaper = vm::clearCustomWallpaper,
+                                    onSetAccent = { a -> vm.updateConfig { it.copy(accent = a) } },
+                                    onToggleNavThreeButtons = { v -> vm.updateConfig { it.copy(navThreeButtons = v) } },
+                                    onToggleWidgetEnabled = vm::toggleWidgetEnabled,
+                                    onFinish = {
+                                        startupPermDismissed = true
+                                        vm.completeOnboarding()
+                                    }
+                                )
+                            }
+
+                            ToastHost(
+                                toasts = state.toasts,
+                                onDismiss = vm::dismissToast,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .statusBarsPadding()
+                                    .padding(top = 52.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceContent(state: LauncherUiState, vm: LauncherViewModel) {
+    val m = LocalAdaptiveMetrics.current
+    val density = LocalDensity.current
+    val primary = state.activeApp
+    val secondary = state.splitSecondaryApp
+
+    when {
+        primary == null -> HomeSurface(
+            state = state,
+            onOpenApp = vm::openApp,
+            onLongPressApp = vm::setContextMenuApp,
+            onOpenDrawer = { vm.setDrawerOpen(true) },
+            onOpenShade = { vm.setShadeOpen(true) },
+            onOpenPalette = { vm.setPaletteOpen(true) },
+            onToggleEngineRunning = { vm.toggleEngineRunning(!state.engineRunning) },
+            onToggleRadio = vm::togglePhoneControl,
+            onOpenWidgetConfig = { vm.setWidgetConfigOpen(true) },
+            onOpenWallpaperSettings = { vm.setSettingsTab(1); vm.openApp(AppId.SETTINGS) },
+            onOpenPermissions = { vm.setSettingsTab(2); vm.openApp(AppId.SETTINGS) },
+            onOpenStudio = { vm.setStudioOpen(true) },
+            onLock = { vm.setLocked(true) }
+        )
+        secondary != null -> {
+            val isVertical = m.posture == BkPosture.PORTRAIT
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val totalPx = with(density) { (if (isVertical) maxHeight else maxWidth).toPx() }.coerceAtLeast(1f)
+                if (isVertical) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(state.splitRatio).fillMaxWidth()) {
+                            RenderAppWindow(primary, state, vm, onClose = { vm.closeSplit() })
+                        }
+                        SplitDivider(isVerticalSplit = true, onDragDelta = { vm.updateSplitRatio(state.splitRatio + it / totalPx) })
+                        Box(modifier = Modifier.weight(1f - state.splitRatio).fillMaxWidth()) {
+                            RenderAppWindow(secondary, state, vm, onClose = { vm.closeSplit() })
+                        }
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(state.splitRatio).fillMaxHeight()) {
+                            RenderAppWindow(primary, state, vm, onClose = { vm.closeSplit() })
+                        }
+                        SplitDivider(isVerticalSplit = false, onDragDelta = { vm.updateSplitRatio(state.splitRatio + it / totalPx) })
+                        Box(modifier = Modifier.weight(1f - state.splitRatio).fillMaxHeight()) {
+                            RenderAppWindow(secondary, state, vm, onClose = { vm.closeSplit() })
+                        }
+                    }
+                }
+            }
+        }
+        else -> RenderAppWindow(
+            app = primary,
+            state = state,
+            vm = vm,
+            onClose = vm::goHome,
+            onRequestSplit = {
+                val companion = if (primary == AppId.TERMINAL) AppId.ENGINE else AppId.TERMINAL
+                vm.setSplitApp(companion)
+            }
+        )
+    }
+}
+
+@Composable
+private fun RenderAppWindow(
+    app: AppId,
+    state: LauncherUiState,
+    vm: LauncherViewModel,
+    onClose: () -> Unit,
+    onRequestSplit: (() -> Unit)? = null
+) {
+    val sub = when (app) {
+        AppId.ENGINE, AppId.SESSION -> "${state.privilege.engineLabel.text} · uid=${state.privilege.uid}"
+        AppId.SETTINGS -> "API ${state.realDevice?.sdkInt ?: state.caps.api.code} · ${state.caps.api.androidName}"
+        AppId.SHIZUKU -> "API ${state.caps.shizukuApi} · ${state.caps.shizukuMode.label}"
+        else -> app.world.label
+    }
+    AppWindowFrame(app = app, subtitle = sub, onBack = { vm.closeOverlaysOrBack() }, onClose = onClose, onRequestSplit = onRequestSplit) {
+        when (app) {
+            AppId.ENGINE -> EngineApp(
+                state = state,
+                onSelectTab = vm::setEngineTab,
+                onMigrate = { vm.migrateEngine(it) },
+                onRequestRoot = vm::requestRootDialog,
+                onRevokeRoot = vm::revokeRoot,
+                onShizukuInstall = vm::shizukuInstall,
+                onShizukuStart = vm::shizukuStart,
+                onShizukuBind = vm::shizukuRequestPermission,
+                onShizukuUnbind = vm::shizukuUnbind,
+                onShizukuStop = vm::shizukuStop,
+                onRunProbe = vm::runProbe,
+                onRunAllProbes = vm::runAllProbes,
+                onTestProot = vm::testProotReal
+            )
+            AppId.TERMINAL -> TerminalApp(
+                state = state,
+                onSubmit = { cmd ->
+                    val trimmed = cmd.trim()
+                    val head = trimmed.substringBefore(' ').lowercase()
+                    val builtIns = setOf("help", "priv", "diag", "compat", "open", "split", "apt", "wifi", "bt", "bright", "vol", "rot", "wallpaper", "shizuku", "root", "engine", "neofetch", "linux", "exit")
+                    when {
+                        trimmed.startsWith("proot:") -> vm.execProotShell(trimmed.removePrefix("proot:").trim())
+                        trimmed == "proot --version" -> vm.testProotReal()
+                        trimmed.startsWith("!") -> vm.execRealDeviceShell(trimmed.removePrefix("!").trim())
+                        state.config.realShellMode && head !in builtIns -> vm.execRealDeviceShell(trimmed)
+                        else -> vm.submitTerminalCommand(trimmed)
+                    }
+                },
+                onClear = vm::clearTerminal
+            )
+            AppId.PACKAGES -> PackagesApp(state, vm::requestInstallPackage, vm::removePackage, vm::updateAllPackages, vm::savePkgView, vm::deletePkgView)
+            AppId.FILES -> FilesApp(state, vm::navigateRealFs, vm::createRealFolder, vm::deleteRealFsNode)
+            AppId.MONITOR -> MonitorApp(state, { vm.setTelemetryPaused(!state.telemetryPaused) }, vm::setTelemetryInterval, vm::killProcess, vm::toggleService)
+            AppId.SESSION -> SessionApp(
+                state = state,
+                onToggleRunning = vm::toggleEngineRunning,
+                onToggleService = vm::toggleService,
+                onOpenEngine = { vm.openApp(AppId.ENGINE) },
+                onSetMirror = { m -> vm.updateConfig { it.copy(aptMirror = m) } },
+                onTestProot = vm::testProotReal,
+                onImportRootfs = vm::importRootfsFromUri,
+                onRefreshCatalog = vm::refreshDistroCatalog,
+                onDownloadDistro = vm::downloadAndInstallDistro,
+                onCancelDistro = vm::cancelDistroDownload,
+                onRemoveRootfs = vm::removeInstalledRootfs
+            )
+            AppId.SETTINGS -> SettingsApp(
+                state = state,
+                onSelectTab = vm::setSettingsTab,
+                onSetApi = { api -> vm.updateCaps { it.copy(api = api) } },
+                onToggleDark = { d -> vm.updateConfig { it.copy(darkTheme = d) } },
+                onSetWallpaper = { w -> vm.updateConfig { it.copy(wallpaper = w, useCustomWallpaper = false) } },
+                onPickCustomWallpaper = vm::pickCustomWallpaper,
+                onApplyWallpaperToSystem = vm::applyCustomWallpaperToSystem,
+                onClearCustomWallpaper = vm::clearCustomWallpaper,
+                onSetWallpaperDim = { dim -> vm.updateConfig { it.copy(wallpaperDim = dim) } },
+                onOpenWidgetConfig = { vm.setWidgetConfigOpen(true) },
+                onRefreshRealDevice = vm::refreshRealDevice,
+                onRefreshPermissions = vm::refreshPermissionsAudit,
+                onToggleFgs = vm::toggleForegroundService,
+                onTryRealRoot = vm::tryRealRootCheck,
+                onBrightness = vm::setBrightness,
+                onVolume = vm::setVolume,
+                onToggleRadio = vm::togglePhoneControl,
+                onToggleNavThreeButtons = { v -> vm.updateConfig { it.copy(navThreeButtons = v) } },
+                onToggleRealShellMode = { v -> vm.updateConfig { it.copy(realShellMode = v) } },
+                onExportCompliance = vm::exportComplianceReport,
+                onResetAll = vm::resetAll,
+                onOpenOnboarding = vm::openOnboardingWizard,
+                onSystemUiFeedback = { msg, ok -> vm.showToast(msg, if (ok) "ok" else "warn") }
+            )
+            AppId.SHIZUKU -> ShizukuApp(
+                state = state,
+                onInstall = vm::shizukuInstall,
+                onStart = vm::shizukuStart,
+                onBind = vm::shizukuRequestPermission,
+                onUnbind = vm::shizukuUnbind,
+                onStop = vm::shizukuStop,
+                onOpenShizukuApp = {
+                    if (!AndroidSystemBridge(vm.getApplication()).openShizukuApp()) {
+                        vm.showToast("Shizuku no está instalado en este dispositivo.", "warn")
+                    }
+                }
+            )
+            AppId.CALC -> CalcApp(state, vm::addCalcHistory)
+            AppId.NOTES -> NotesApp(state, vm::saveNote, vm::deleteNote)
+            AppId.CAMERA -> CameraApp(vm::capturePhoto)
+            AppId.GALLERY -> GalleryApp(state, vm::deletePhoto)
+            AppId.MUSIC -> MusicApp(state, vm::toggleMusic, vm::skipTrack, vm::seekMusic, vm::selectTrack)
+            AppId.MESSAGES -> MessagesApp(state, vm::markThreadRead, vm::sendMessage)
+            AppId.BROWSER -> BrowserApp(state, vm::selectBrowserPage)
+            AppId.CLOCK -> ClockApp(state, vm::toggleStopwatch, vm::lapStopwatch, vm::resetStopwatch)
+        }
+    }
+}

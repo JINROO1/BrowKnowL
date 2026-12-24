@@ -1,0 +1,17 @@
+name: Propuesta de mejora
+description: Sugiere una nueva función o mejora para BrowKnow Launcher.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Resumen de la propuesta
+      description: ¿Qué problema resuelve o qué funcionalidad añade?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Detalles técnicos o requisitos de privilegio (opcional)
+      placeholder: "Ej: API Android, permisos requeridos, compatibilidad Android 14–16..."
