@@ -241,9 +241,9 @@ object BrowKnowNative {
         val rootfsPath = rootfs.absolutePath
         val targetCwd = if (!cwd.isNullOrBlank() && File(cwd).exists()) cwd else "/root"
 
-        // Build mount binds for native chroot container with storage binds
+        // Build mount binds for native chroot container with storage binds and python3/pip stubs
         val mountScript = """
-            mkdir -p '$rootfsPath/dev/pts' '$rootfsPath/proc' '$rootfsPath/sys' '$rootfsPath/storage/emulated/0' '$rootfsPath/sdcard' '$rootfsPath/tmp' 2>/dev/null
+            mkdir -p '$rootfsPath/dev/pts' '$rootfsPath/proc' '$rootfsPath/sys' '$rootfsPath/storage/emulated/0' '$rootfsPath/sdcard' '$rootfsPath/tmp' '$rootfsPath/etc' 2>/dev/null
             mountpoint -q '$rootfsPath/dev' || mount --bind /dev '$rootfsPath/dev' 2>/dev/null
             mountpoint -q '$rootfsPath/dev/pts' || mount -t devpts devpts '$rootfsPath/dev/pts' 2>/dev/null
             mountpoint -q '$rootfsPath/proc' || mount -t proc proc '$rootfsPath/proc' 2>/dev/null
@@ -251,6 +251,8 @@ object BrowKnowNative {
             mountpoint -q '$rootfsPath/storage' || mount --bind /storage '$rootfsPath/storage' 2>/dev/null
             mountpoint -q '$rootfsPath/sdcard' || mount --bind /sdcard '$rootfsPath/sdcard' 2>/dev/null || mount --bind /storage/emulated/0 '$rootfsPath/sdcard' 2>/dev/null
             mountpoint -q '$rootfsPath/storage/emulated/0' || mount --bind /storage/emulated/0 '$rootfsPath/storage/emulated/0' 2>/dev/null
+            [ -f '$rootfsPath/etc/resolv.conf' ] || echo -e "nameserver 1.1.1.1\nnameserver 8.8.8.8" > '$rootfsPath/etc/resolv.conf'
+            [ -x '$rootfsPath/usr/bin/python3' ] && [ ! -x '$rootfsPath/usr/bin/python' ] && ln -s python3 '$rootfsPath/usr/bin/python' 2>/dev/null || true
             export HOME=/root
             export TERM=xterm-256color
             export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
