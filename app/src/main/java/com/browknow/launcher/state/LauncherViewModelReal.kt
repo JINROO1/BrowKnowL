@@ -131,8 +131,8 @@ fun LauncherViewModel.initRealDeviceIntegration() {
                             pageSize = snap.pageSize,
                             rootPresent = snap.rootSuPath != null,
                             shizukuInstalled = snap.shizukuInstalled,
-                            usernsProbe = snap.usernsProbe,
-                            userns = snap.usernsProbe == UserNsProbe.PRESENT,
+                            usernsProbe = if (st.caps.userns) UserNsProbe.PRESENT else snap.usernsProbe,
+                            userns = st.caps.userns,
                             selinux = snap.selinux
                         )
                     } else st.caps
@@ -238,8 +238,8 @@ fun LauncherViewModel.refreshRealDevice() {
                             pageSize = snap.pageSize,
                             rootPresent = snap.rootSuPath != null,
                             shizukuInstalled = snap.shizukuInstalled,
-                            usernsProbe = snap.usernsProbe,
-                            userns = snap.usernsProbe == UserNsProbe.PRESENT,
+                            usernsProbe = if (st.caps.userns) UserNsProbe.PRESENT else snap.usernsProbe,
+                            userns = st.caps.userns,
                             selinux = snap.selinux
                         )
                     } else st.caps

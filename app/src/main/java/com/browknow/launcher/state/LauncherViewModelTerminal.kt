@@ -74,12 +74,12 @@ fun LauncherViewModel.startPtyInSession(sessionId: String) {
     val session = st.terminalSessions.firstOrNull { it.id == sessionId } ?: return
     val ctx = getApplication<android.app.Application>()
 
-    if (session.mode == TerminalSessionMode.PROOT && st.realDevice?.rootfsInstalled != true) {
-        showToast("Instala primero un rootfs Linux en Sesión para usar PTY proot.", "warn")
+    if ((session.mode == TerminalSessionMode.PROOT || session.mode == TerminalSessionMode.CHROOT) && st.realDevice?.rootfsInstalled != true) {
+        showToast("Instala primero un rootfs Linux en Sesión para usar la terminal Linux.", "warn")
         return
     }
-    if (session.mode == TerminalSessionMode.ROOT && !(st.caps.rootGranted && st.caps.rootPresent)) {
-        showToast("Concede acceso root primero para abrir PTY root.", "warn")
+    if ((session.mode == TerminalSessionMode.ROOT || session.mode == TerminalSessionMode.CHROOT) && !(st.caps.rootGranted && st.caps.rootPresent)) {
+        showToast("Concede acceso root (su) primero para abrir terminal root/chroot.", "warn")
         return
     }
 
@@ -166,6 +166,8 @@ fun LauncherViewModel.newTerminalSession(
     val st = _uiState.value
     val ctx = getApplication<android.app.Application>()
     val chosenMode = mode ?: when {
+        st.engine == com.browknow.launcher.bridge.Engine.CHROOT && st.caps.rootGranted && st.caps.rootPresent && st.realDevice?.rootfsInstalled == true ->
+            TerminalSessionMode.CHROOT
         st.caps.rootGranted && st.caps.rootPresent -> TerminalSessionMode.ROOT
         st.realDevice?.rootfsInstalled == true -> TerminalSessionMode.PROOT
         else -> TerminalSessionMode.ANDROID
@@ -173,12 +175,13 @@ fun LauncherViewModel.newTerminalSession(
     val nextNum = st.terminalSessions.size + 1
     val id = "sess_${genId()}"
     val title = customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: "${chosenMode.badge} $nextNum"
-    val startCwd = if (chosenMode == TerminalSessionMode.PROOT) {
+    val startCwd = if (chosenMode == TerminalSessionMode.PROOT || chosenMode == TerminalSessionMode.CHROOT) {
         BrowKnowNative.rootfsDir(ctx).absolutePath
     } else {
         PublicMediaStore.preferredTerminalHome(ctx)
     }
     val banner = when (chosenMode) {
+        TerminalSessionMode.CHROOT -> "Sesión Linux (chroot nativo · uid 0)"
         TerminalSessionMode.ROOT -> "Sesión Root (su · uid 0)"
         TerminalSessionMode.PROOT -> "Sesión Linux (proot rootfs)"
         TerminalSessionMode.ANDROID -> "Sesión Android (sh)"
@@ -229,9 +232,11 @@ fun LauncherViewModel.setTerminalSessionMode(id: String, mode: TerminalSessionMo
     if (wasPty) ptyManager.stopPty(id)
     val ctx = getApplication<android.app.Application>()
     updateSession(id) { s ->
-        val nextCwd = if (mode == TerminalSessionMode.PROOT) {
+        val isLinuxMode = mode == TerminalSessionMode.PROOT || mode == TerminalSessionMode.CHROOT
+        val wasLinuxMode = s.mode == TerminalSessionMode.PROOT || s.mode == TerminalSessionMode.CHROOT
+        val nextCwd = if (isLinuxMode && !wasLinuxMode) {
             BrowKnowNative.rootfsDir(ctx).absolutePath
-        } else if (s.mode == TerminalSessionMode.PROOT) {
+        } else if (!isLinuxMode && wasLinuxMode) {
             PublicMediaStore.preferredTerminalHome(ctx)
         } else s.cwd
         s.copy(
@@ -328,7 +333,20 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
         updateSession(sessionId) { s ->
             s.copy(history = (s.history.filterNot { it == raw.trim() } + raw.trim()).takeLast(60))
         }
-        ptyManager.sendLine(sessionId, raw)
+        val trimmed = raw.trim()
+        // Smart script execution: on Android /sdcard or /storage, direct execution (./script.sh)
+        // fails with Permission denied due to kernel FUSE noexec mount flag.
+        // Executing via bash / sh reads the file directly without execve, bypassing noexec!
+        val forwardCmd = if (trimmed.startsWith("./") && trimmed.endsWith(".sh")) {
+            if (session.mode == TerminalSessionMode.PROOT || session.mode == TerminalSessionMode.CHROOT) {
+                "bash $trimmed"
+            } else {
+                "sh $trimmed"
+            }
+        } else {
+            raw
+        }
+        ptyManager.sendLine(sessionId, forwardCmd)
         return
     }
 
@@ -419,26 +437,49 @@ fun LauncherViewModel.execTerminalInSession(sessionId: String, rawCommand: Strin
 
     val head = clean.substringBefore(' ').lowercase()
     val builtIns = setOf("help", "priv", "diag", "compat", "open", "split", "apt", "wifi", "bt", "bright", "vol", "rot", "wallpaper", "shizuku", "root", "engine", "neofetch", "linux")
-    if (head in builtIns && session.mode != TerminalSessionMode.PROOT) {
+    if (head in builtIns && session.mode != TerminalSessionMode.PROOT && session.mode != TerminalSessionMode.CHROOT) {
         submitTerminalCommand(clean)
         return
     }
 
-    if (session.mode == TerminalSessionMode.PROOT) {
-        updateSession(sessionId) { it.copy(running = true) }
-        viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
-            val (code, out) = runCatching { BrowKnowNative.execInDebianRootfs(ctx, clean) }
-                .getOrElse { 126 to (it.message ?: "Error ejecutando proot") }
-            withContext(Dispatchers.Main) {
-                updateSession(sessionId) { s ->
-                    val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
-                    s.copy(lines = (s.lines + added).takeLast(320), running = false)
+    val execScriptCmd = if (clean.startsWith("./") && clean.endsWith(".sh")) {
+        if (session.mode == TerminalSessionMode.PROOT || session.mode == TerminalSessionMode.CHROOT) "bash $clean" else "sh $clean"
+    } else clean
+
+    when (session.mode) {
+        TerminalSessionMode.CHROOT -> {
+            updateSession(sessionId) { it.copy(running = true) }
+            viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+                val (code, out) = runCatching { BrowKnowNative.execInChroot(ctx, execScriptCmd, cwd = session.cwd) }
+                    .getOrElse { 126 to (it.message ?: "Error ejecutando chroot") }
+                withContext(Dispatchers.Main) {
+                    updateSession(sessionId) { s ->
+                        val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
+                        s.copy(lines = (s.lines + added).takeLast(320), running = false)
+                    }
                 }
             }
         }
-    } else {
-        val wantRoot = session.mode == TerminalSessionMode.ROOT && st.caps.rootGranted && st.caps.rootPresent
-        runRealShellInSession(sessionId, clean, session.cwd, useRoot = wantRoot)
+        TerminalSessionMode.PROOT -> {
+            updateSession(sessionId) { it.copy(running = true) }
+            viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+                val (code, out) = runCatching { BrowKnowNative.execInDebianRootfs(ctx, execScriptCmd) }
+                    .getOrElse { 126 to (it.message ?: "Error ejecutando proot") }
+                withContext(Dispatchers.Main) {
+                    updateSession(sessionId) { s ->
+                        val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
+                        s.copy(lines = (s.lines + added).takeLast(320), running = false)
+                    }
+                }
+            }
+        }
+        TerminalSessionMode.ROOT -> {
+            val wantRoot = st.caps.rootGranted && st.caps.rootPresent
+            runRealShellInSession(sessionId, execScriptCmd, session.cwd, useRoot = wantRoot)
+        }
+        TerminalSessionMode.ANDROID -> {
+            runRealShellInSession(sessionId, execScriptCmd, session.cwd, useRoot = false)
+        }
     }
 }
 
@@ -457,8 +498,12 @@ private fun LauncherViewModel.runRealShellInSession(
             .getOrElse { 127 to (it.message ?: "Error ejecutando shell") }
         withContext(Dispatchers.Main) {
             updateSession(sessionId) { s ->
-                val added = out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
-                s.copy(lines = (s.lines + added).takeLast(320), running = false)
+                val linesList = mutableListOf<TerminalLine>()
+                linesList += out.lines().map { TerminalLine(genId(), it, if (code == 0) "out" else "err") }
+                if (cmd.startsWith("chmod") && (out.contains("Operation not permitted") || out.contains("Permission denied"))) {
+                    linesList += TerminalLine(genId(), "Aviso: En /sdcard el sistema de archivos FUSE bloquea chmod (+x). Usa 'bash script.sh' o 'sh script.sh' para ejecutarlo directamente.", "warn")
+                }
+                s.copy(lines = (s.lines + linesList).takeLast(320), running = false)
             }
         }
     }

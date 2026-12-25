@@ -5,7 +5,8 @@ import androidx.compose.runtime.Immutable
 enum class TerminalSessionMode(val label: String, val badge: String, val symbol: String) {
     ANDROID("Android sh", "sh", "$"),
     ROOT("Root su", "root", "#"),
-    PROOT("Linux proot", "linux", "λ")
+    PROOT("Linux proot", "linux", "λ"),
+    CHROOT("Linux chroot", "chroot", "#λ")
 }
 
 @Immutable

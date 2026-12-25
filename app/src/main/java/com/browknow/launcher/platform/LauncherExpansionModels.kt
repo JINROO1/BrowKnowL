@@ -133,10 +133,13 @@ fun defaultHomePages(): List<HomePage> = listOf(
 )
 
 fun defaultTerminalSnippets(): List<TerminalSnippet> = listOf(
+    TerminalSnippet("sn_run_sh", "bash script", "bash ./INICIAR.sh"),
+    TerminalSnippet("sn_sdcard", "cd /sdcard", "cd /sdcard"),
     TerminalSnippet("sn_update", "APT Update", "apt-get update"),
     TerminalSnippet("sn_dpkg", "Reparar dpkg", "dpkg --configure -a && apt-get install -f -y"),
     TerminalSnippet("sn_disk", "Espacio", "df -h"),
     TerminalSnippet("sn_mem", "RAM", "free -h"),
+    TerminalSnippet("sn_chmod", "chmod +x", "chmod +x *.sh 2>/dev/null; bash *.sh"),
     TerminalSnippet("sn_ip", "Red / IP", "ip -br addr || ifconfig"),
     TerminalSnippet("sn_ls", "Listar", "ls -la")
 )

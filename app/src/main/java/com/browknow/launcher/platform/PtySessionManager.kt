@@ -47,19 +47,33 @@ class PtySessionManager(private val scope: CoroutineScope) {
         val effectiveCwd: String
 
         when (mode) {
+            TerminalSessionMode.CHROOT -> {
+                val built = BrowKnowNative.buildChrootCommand(
+                    context = context,
+                    innerCommand = null,
+                    interactiveLoginShell = true,
+                    cwd = cwd
+                ) ?: return false
+                env["HOME"] = "/root"
+                env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+                env["PS1"] = "\\[\\e[33m\\]chroot:\\w\\[\\e[0m\\]# "
+                cmdArgs = built
+                effectiveCwd = if (File(cwd).isDirectory) cwd else "/"
+            }
             TerminalSessionMode.PROOT -> {
                 val built = BrowKnowNative.buildProotCommand(
                     context = context,
                     innerCommand = null,
                     fakeRoot = true,
-                    interactiveLoginShell = true
+                    interactiveLoginShell = true,
+                    cwd = cwd
                 ) ?: return false
                 BrowKnowNative.buildProotEnv(context, env)
                 env["HOME"] = "/root"
                 env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
                 env["PS1"] = "\\[\\e[36m\\]linux:\\w\\[\\e[0m\\]\\$ "
                 cmdArgs = built
-                effectiveCwd = context.filesDir.absolutePath
+                effectiveCwd = if (File(cwd).isDirectory) cwd else context.filesDir.absolutePath
             }
             TerminalSessionMode.ROOT -> {
                 env["HOME"] = "/data/local/tmp"

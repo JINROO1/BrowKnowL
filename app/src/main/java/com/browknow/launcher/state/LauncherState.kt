@@ -101,7 +101,8 @@ data class LauncherUiState(
                 TerminalLine(1L, "BrowKnow Terminal · Shell real", "info"),
                 TerminalLine(2L, "Usa + para más sesiones (sh / root / linux) o 'help'.", "out")
             ),
-            history = listOf("ls", "uname -a", "id", "df -h", "help")
+            history = listOf("ls", "uname -a", "id", "df -h", "help"),
+            ptyAlive = true
         )
     ),
     val activeTerminalSessionId: String = "sess_1",

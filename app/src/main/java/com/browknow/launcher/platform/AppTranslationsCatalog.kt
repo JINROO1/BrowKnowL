@@ -514,10 +514,23 @@ object AppTranslationsCatalog {
         "Error ejecutando shell" to "Error running shell",
         "Instala primero un rootfs Linux en Sesión para usar PTY proot." to
             "Install a Linux rootfs in Session first to use proot PTY.",
+        "Instala primero un rootfs Linux en Sesión para usar la terminal Linux." to
+            "Install a Linux rootfs in Session first to use the Linux terminal.",
+        "Concede acceso root (su) primero para abrir terminal root/chroot." to
+            "Grant root access (su) first to open a root/chroot terminal.",
         "No se pudo iniciar PTY nativo (verifica libbrowknow_core.so)" to
             "Could not start native PTY (check libbrowknow_core.so)",
         "Sesión cerrada" to "Session closed",
         "^C enviado al PTY" to "^C sent to PTY",
+        "Linux chroot (#λ)" to "Linux chroot (#λ)",
+        "Linux chroot" to "Linux chroot",
+        "Cambiar a Linux (chroot)" to "Switch to Linux (chroot)",
+        "Sesión Linux (chroot nativo · uid 0)" to "Linux Session (native chroot · uid 0)",
+        "bash script" to "bash script",
+        "cd /sdcard" to "cd /sdcard",
+        "chmod +x" to "chmod +x",
+        "Aviso: En /sdcard el sistema de archivos FUSE bloquea chmod (+x). Usa 'bash script.sh' o 'sh script.sh' para ejecutarlo directamente." to
+            "Notice: On /sdcard the FUSE filesystem blocks chmod (+x). Use 'bash script.sh' or 'sh script.sh' to run it directly.",
 
         // SeedData & Browser pages & Mock/Seed items
         "Cambios clave de plataforma" to "Key platform changes",
@@ -1180,6 +1193,8 @@ object AppTranslationsCatalog {
         },
         Regex("""^Timeout ejecutando dentro de proot \((.+)ms\)\.$""") to { m -> "Timed out inside proot (${m.groupValues[1]}ms)." },
         Regex("""^Error ejecutando proot: (.+)$""") to { m -> "Error running proot: ${m.groupValues[1]}" },
+        Regex("""^Timeout ejecutando en chroot \((.+)ms\)\.$""") to { m -> "Timed out in chroot (${m.groupValues[1]}ms)." },
+        Regex("""^Error ejecutando chroot \(verifica root su\): (.+)$""") to { m -> "Error running chroot (verify root su): ${m.groupValues[1]}" },
         Regex("""^Audio Linux activo \((.+) Hz estéreo\)$""") to { m -> "Linux Audio active (${m.groupValues[1]} Hz stereo)" },
         Regex("""^Audio Linux en espera: (.+)$""") to { m -> "Linux Audio standby: ${m.groupValues[1]}" },
         Regex("""^Catálogo LXC HTTP (\d+)$""") to { m -> "LXC Catalog HTTP ${m.groupValues[1]}" },

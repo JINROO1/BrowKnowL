@@ -151,6 +151,7 @@ fun TerminalApp(
         TerminalSessionMode.ROOT -> BkDebian
         TerminalSessionMode.PROOT -> BkCyan
         TerminalSessionMode.ANDROID -> BkAndroid
+        TerminalSessionMode.CHROOT -> BkAmber
     }
 
     val suggestions = remember(input, persistentHistory, snippets) {
@@ -166,6 +167,9 @@ fun TerminalApp(
     }
 
     LaunchedEffect(session.id) {
+        if (!session.ptyAlive && BrowKnowNative.isLoaded()) {
+            onStartPty(session.id)
+        }
         val pending = LauncherExpansionStore.consumePendingTerminalCmd()
         if (!pending.isNullOrBlank()) {
             submitWithHistory(pending)
@@ -203,6 +207,7 @@ fun TerminalApp(
                         TerminalSessionMode.ROOT -> BkDebian
                         TerminalSessionMode.PROOT -> BkCyan
                         TerminalSessionMode.ANDROID -> BkAndroid
+                        TerminalSessionMode.CHROOT -> BkAmber
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -289,6 +294,10 @@ fun TerminalApp(
                         text = { Text("Linux proot (λ)") },
                         onClick = { showNewMenu = false; onNewSession(TerminalSessionMode.PROOT) }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Linux chroot (#λ)") },
+                        onClick = { showNewMenu = false; onNewSession(TerminalSessionMode.CHROOT) }
+                    )
                 }
             }
 
@@ -337,6 +346,10 @@ fun TerminalApp(
                     DropdownMenuItem(
                         text = { Text("Cambiar a Linux (proot)") },
                         onClick = { showSessionMenu = false; onSetSessionMode(session.id, TerminalSessionMode.PROOT) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Cambiar a Linux (chroot)") },
+                        onClick = { showSessionMenu = false; onSetSessionMode(session.id, TerminalSessionMode.CHROOT) }
                     )
                     DropdownMenuItem(
                         text = { Text("Buscar en salida") },
@@ -582,6 +595,9 @@ fun TerminalApp(
                 }
             }
             TermKey("Ctrl+L") { onSendPtyCtrl(session.id, 'L') }
+            TermKey("bash", tint = BkCyan) { input = if (input.isEmpty()) "bash " else "bash $input" }
+            TermKey("./", tint = BkAndroid) { input += "./" }
+            TermKey(".sh", tint = BkAmber) { input += ".sh" }
             TermKey("/") { input += "/" }
             TermKey("~") { input += "~/" }
             TermKey("|") { input += " | " }

@@ -154,29 +154,69 @@ object BrowKnowNative {
         else -> null
     }
 
+    fun prepareRootfsMountPoints(rootfs: File) {
+        runCatching {
+            File(rootfs, "dev/pts").mkdirs()
+            File(rootfs, "proc").mkdirs()
+            File(rootfs, "sys").mkdirs()
+            File(rootfs, "tmp").mkdirs()
+            File(rootfs, "storage/emulated/0").mkdirs()
+            File(rootfs, "sdcard").mkdirs()
+            File(rootfs, "mnt/sdcard").mkdirs()
+            File(rootfs, "app_files").mkdirs()
+        }
+    }
+
     fun buildProotCommand(
         context: Context,
         innerCommand: String? = null,
         fakeRoot: Boolean = true,
-        interactiveLoginShell: Boolean = false
+        interactiveLoginShell: Boolean = false,
+        cwd: String? = null
     ): List<String>? {
         val proot = prootBinary(context)
         val rootfs = rootfsDir(context)
         if (!proot.exists()) return null
         val shellBin = detectShellInRootfs(rootfs) ?: return null
+        prepareRootfsMountPoints(rootfs)
+
         val args = mutableListOf(
             proot.absolutePath,
             "--link2symlink",
             "-r", rootfs.absolutePath,
             "-b", "/dev",
             "-b", "/proc",
-            "-b", "/sys",
-            "-w", "/root"
+            "-b", "/sys"
         )
-        val sdcard = File("/storage/emulated/0")
-        if (sdcard.exists()) {
-            args += listOf("-b", "${sdcard.absolutePath}:/mnt/sdcard")
+
+        // Bind Android storage filesystems so /sdcard, /storage and /storage/emulated/0 exist inside proot
+        val storage = File("/storage")
+        if (storage.exists()) {
+            args += listOf("-b", "/storage:/storage")
         }
+        val emulated0 = File("/storage/emulated/0")
+        if (emulated0.exists()) {
+            args += listOf("-b", "${emulated0.absolutePath}:/storage/emulated/0")
+            args += listOf("-b", "${emulated0.absolutePath}:/sdcard")
+            args += listOf("-b", "${emulated0.absolutePath}:/mnt/sdcard")
+        } else {
+            val sdcard = File("/sdcard")
+            if (sdcard.exists()) {
+                args += listOf("-b", "${sdcard.absolutePath}:/sdcard")
+                args += listOf("-b", "${sdcard.absolutePath}:/mnt/sdcard")
+            }
+        }
+
+        // Bind internal app storage files for easy script staging
+        val appFiles = context.filesDir
+        if (appFiles.exists()) {
+            args += listOf("-b", "${appFiles.absolutePath}:/app_files")
+        }
+
+        // Set working directory
+        val targetCwd = if (!cwd.isNullOrBlank() && File(cwd).exists()) cwd else "/root"
+        args += listOf("-w", targetCwd)
+
         if (fakeRoot) args += "-0"
         if (innerCommand != null) {
             args += listOf(shellBin, "-c", innerCommand)
@@ -186,6 +226,46 @@ object BrowKnowNative {
             args += shellBin
         }
         return args
+    }
+
+    fun buildChrootCommand(
+        context: Context,
+        innerCommand: String? = null,
+        interactiveLoginShell: Boolean = false,
+        cwd: String? = null
+    ): List<String>? {
+        val rootfs = rootfsDir(context)
+        val shellBin = detectShellInRootfs(rootfs) ?: return null
+        prepareRootfsMountPoints(rootfs)
+
+        val rootfsPath = rootfs.absolutePath
+        val targetCwd = if (!cwd.isNullOrBlank() && File(cwd).exists()) cwd else "/root"
+
+        // Build mount binds for native chroot container with storage binds
+        val mountScript = """
+            mkdir -p '$rootfsPath/dev/pts' '$rootfsPath/proc' '$rootfsPath/sys' '$rootfsPath/storage/emulated/0' '$rootfsPath/sdcard' '$rootfsPath/tmp' 2>/dev/null
+            mountpoint -q '$rootfsPath/dev' || mount --bind /dev '$rootfsPath/dev' 2>/dev/null
+            mountpoint -q '$rootfsPath/dev/pts' || mount -t devpts devpts '$rootfsPath/dev/pts' 2>/dev/null
+            mountpoint -q '$rootfsPath/proc' || mount -t proc proc '$rootfsPath/proc' 2>/dev/null
+            mountpoint -q '$rootfsPath/sys' || mount -t sysfs sysfs '$rootfsPath/sys' 2>/dev/null
+            mountpoint -q '$rootfsPath/storage' || mount --bind /storage '$rootfsPath/storage' 2>/dev/null
+            mountpoint -q '$rootfsPath/sdcard' || mount --bind /sdcard '$rootfsPath/sdcard' 2>/dev/null || mount --bind /storage/emulated/0 '$rootfsPath/sdcard' 2>/dev/null
+            mountpoint -q '$rootfsPath/storage/emulated/0' || mount --bind /storage/emulated/0 '$rootfsPath/storage/emulated/0' 2>/dev/null
+            export HOME=/root
+            export TERM=xterm-256color
+            export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        """.trimIndent().replace('\n', ';')
+
+        val execCmd = if (innerCommand != null) {
+            val safeInner = innerCommand.replace("'", "'\"'\"'")
+            "$mountScript; chroot '$rootfsPath' $shellBin -c 'cd \"$targetCwd\" 2>/dev/null || cd /; $safeInner'"
+        } else if (interactiveLoginShell) {
+            "$mountScript; cd '$targetCwd' 2>/dev/null; exec chroot '$rootfsPath' $shellBin -i"
+        } else {
+            "$mountScript; exec chroot '$rootfsPath' $shellBin"
+        }
+
+        return listOf("su", "-c", execCmd)
     }
 
     fun testProotVersion(context: Context, timeoutMs: Long = 4000L): Pair<Int, String> {
@@ -238,6 +318,32 @@ object BrowKnowNative {
             proc.exitValue() to out.ifEmpty { "(sin salida)" }
         }.getOrElse { ex ->
             126 to "Error ejecutando proot: ${ex.message ?: ex.javaClass.simpleName}"
+        }
+    }
+
+    fun execInChroot(
+        context: Context,
+        command: String,
+        cwd: String? = null,
+        timeoutMs: Long = 12_000L
+    ): Pair<Int, String> {
+        val rootfs = rootfsDir(context)
+        if (detectShellInRootfs(rootfs) == null) {
+            return 2 to "No hay rootfs Linux instalado en ${rootfs.absolutePath}."
+        }
+        val cmdArgs = buildChrootCommand(context, innerCommand = command, cwd = cwd)
+            ?: return 2 to "No se pudo construir comando chroot."
+        return runCatching {
+            val pb = ProcessBuilder(cmdArgs).redirectErrorStream(true)
+            val proc = pb.start()
+            if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+                proc.destroyForcibly()
+                return 124 to "Timeout ejecutando en chroot (${timeoutMs}ms)."
+            }
+            val out = proc.inputStream.bufferedReader().use(BufferedReader::readText).trimEnd()
+            proc.exitValue() to out.ifEmpty { "(sin salida)" }
+        }.getOrElse { ex ->
+            126 to "Error ejecutando chroot (verifica root su): ${ex.message ?: ex.javaClass.simpleName}"
         }
     }
 

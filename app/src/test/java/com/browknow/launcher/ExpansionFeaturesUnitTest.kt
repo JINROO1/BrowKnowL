@@ -251,4 +251,39 @@ class ExpansionFeaturesUnitTest {
         assertEquals("page_widgets", loaded?.get(1)?.pageId ?: "")
         assertTrue(loaded?.get(1)?.halfWidth == true)
     }
+
+    @Test
+    fun terminalSessionModeEnumIncludesChrootAndStorageBinds() {
+        val chrootMode = com.browknow.launcher.bridge.TerminalSessionMode.valueOf("CHROOT")
+        assertEquals("Linux chroot", chrootMode.label)
+        assertEquals("chroot", chrootMode.badge)
+        assertEquals("#λ", chrootMode.symbol)
+
+        val snippets = com.browknow.launcher.platform.defaultTerminalSnippets()
+        assertTrue(snippets.any { it.label == "bash script" })
+        assertTrue(snippets.any { it.label == "cd /sdcard" })
+
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val dummyRootfs = com.browknow.launcher.platform.BrowKnowNative.rootfsDir(ctx)
+        com.browknow.launcher.platform.BrowKnowNative.prepareRootfsMountPoints(dummyRootfs)
+        assertTrue(java.io.File(dummyRootfs, "sdcard").exists())
+        assertTrue(java.io.File(dummyRootfs, "storage/emulated/0").exists())
+
+        // Create fake bash inside dummyRootfs to test command builder
+        val fakeBash = java.io.File(dummyRootfs, "bin/bash").apply {
+            parentFile?.mkdirs()
+            writeText("#!/bin/sh\nexit 0\n")
+        }
+        val chrootCmd = com.browknow.launcher.platform.BrowKnowNative.buildChrootCommand(
+            context = ctx,
+            innerCommand = "ls -la",
+            cwd = "/sdcard"
+        )
+        assertTrue(chrootCmd != null)
+        assertEquals("su", chrootCmd?.get(0))
+        assertEquals("-c", chrootCmd?.get(1))
+        assertTrue(chrootCmd?.get(2)?.contains("chroot") == true)
+        assertTrue(chrootCmd?.get(2)?.contains("/sdcard") == true)
+        assertTrue(chrootCmd?.get(2)?.contains("/storage") == true)
+    }
 }

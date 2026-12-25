@@ -3,6 +3,8 @@ package com.browknow.launcher.state
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.browknow.launcher.bridge.AccentPreset
 import com.browknow.launcher.bridge.ApiLevel
 import com.browknow.launcher.bridge.AppId
@@ -74,6 +76,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     init {
         runCatching { initRealDeviceIntegration() }
         startUnifiedTicker()
+        viewModelScope.launch(Dispatchers.IO + bgExceptionHandler) {
+            withContext(Dispatchers.Main) {
+                if (com.browknow.launcher.platform.BrowKnowNative.isLoaded()) {
+                    startPtyInSession(_uiState.value.activeTerminalSessionId)
+                }
+            }
+        }
     }
 
     private fun loadInitialState(): LauncherUiState {
