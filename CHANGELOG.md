@@ -4,15 +4,34 @@ Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Chan
 
 ## [Sin publicar]
 
-### Añadido
-- **CI/CD en GitHub Actions:** compilación automática del APK completo en cada `push`/`PR`/`tag`, verificación estricta de alineación ELF de 16 KB (`0x4000`), tests unitarios, `SHA256SUMS.txt` y publicación automática de releases en tags `v*`.
-- **Workflow dedicado de librerías nativas** (`.github/workflows/rebuild-native-libs.yml`).
-- **Documentación profesional para GitHub:** `README.md` (con diagrama Mermaid), `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE` y plantillas de Issues/PR.
-- **Personalización real de la barra superior y visual del sistema** (**Ajustes → Barra Sistema**): presets de tiles de Quick Settings (`sysui_qs_tiles`), visibilidad de iconos (`icon_blacklist`), porcentaje de batería, indicador de toques, modo noche, escala de animaciones y densidad DPI (`wm density`) usando Root (`su`) o `WRITE_SECURE_SETTINGS`.
-- **Splash screen de bienvenida y asistente guiado de 6 pasos** (*Bienvenida → Permisos → Motor → Linux → Estilo → Listo*), incluyendo selector real de **Estándar / Root / Shizuku** y **PRoot / Chroot**.
-- **Descarga y extracción real de distros Linux** desde `images.linuxcontainers.org` (Debian 13, Debian 12, Ubuntu 24.04 LTS, Alpine 3.22) con verificación SHA-256, progreso en vivo, cancelación y extractor puro JVM XZ/GZIP/POSIX tar.
-- **Solicitud automática de permisos en tiempo de ejecución al iniciar** y asistente para permisos especiales del sistema.
+### Añadido — Centro de control privilegiado (**Ajustes → Privilegios**)
+- **Perfiles privilegiados y restauración segura:** presets *Equilibrado*, *Juego / 120 Hz*, *Escritorio / Compacto* y *Ahorro extremo*, perfiles personalizados persistentes en JSON y botón de restauración completa a valores de fábrica.
+- **Pantalla y ergonomía avanzados:** resolución personalizada (`wm size` + reset), escala de fuente del sistema, política de rotación, selector de tasa de refresco (60/90/120 Hz / Auto) y modo inmersivo global (`policy_control`).
+- **Gestor de aplicaciones privilegiado:** búsqueda, filtro de apps congeladas, congelar/reactivar (`pm disable-user` / `pm enable`), detener (`am force-stop`), whitelist Doze, concesión de permisos (`pm grant`) y desinstalación/restauración reversible para usuario 0 (`pm uninstall -k --user 0`).
+- **DNS Privado (DoT):** presets (*Desactivado*, *Automático*, *AdGuard*, *Cloudflare*, *Quad9*) y hostname personalizado validado contra RFC-1123.
+- **Energía, batería y rendimiento:** parser real de `dumpsys battery` (nivel, salud, temperatura °C, voltaje mV, tecnología), toggle de ahorro del sistema, limpieza global `pm trim-caches` y selector de governor CPU (solo Root, allow-list del kernel).
+- **Gestor de módulos y reinicio avanzado:** lectura de `/data/adb/modules/*/module.prop` con activación/desactivación de módulos Magisk/KernelSU/APatch y menú de reinicio con confirmación obligatoria (SystemUI, Sistema, Zygote, Recovery, Bootloader).
+- **Consola rápida privilegiada:** catálogo filtrable de comandos `dumpsys`/`settings`/`wm`/`pm`/`cmd` con indicador del canal activo (`Root`, `Shizuku`, `WRITE_SECURE_SETTINGS`).
+- **Documentación profesional:** nuevas guías en `docs/PRIVILEGED_GUIDE.md` y `docs/ARCHITECTURE.md`, además de actualización completa de `README.md`, `SECURITY.md` y `CONTRIBUTING.md`.
 
-### Precompilado y conectado
-- **Librerías nativas de 16 KB (`0x4000`)** para `arm64-v8a` y `x86_64` compiladas con Android NDK r27.2 y Rust 1.100.1: `libbrowknow_core.so`, `libtalloc.so`, `libproot.so`, `libproot-loader.so`.
-- **Apps integradas con APIs reales:** Terminal (`ProcessBuilder`), Archivos, Monitor, Cámara, Galería, Música (`MediaPlayer`), Mensajes (`ACTION_SENDTO` + notificaciones reales), Navegador (`WebView`), Multitarea (`UsageStatsManager`), fondo personalizado (`WallpaperManager`) y widgets configurables.
+### Añadido — Productividad, Workspaces, QR, SSH y Widget nativo
+- **Modos de trabajo (Workspaces):** presets *Diario*, *Desarrollo*, *Escritorio* y personalizados que aplican forma de iconos, dock, columnas, tema de terminal, perfil de rendimiento y audio en un toque.
+- **Código QR puro en Kotlin (`QrCodeMatrix`):** generador Model 2 (EC-L, v1–v6) sin dependencias externas, integrado en el servidor HTTP local y en **Archivos**.
+- **Vista previa segura de imágenes en Archivos:** decodificación con *downsampling* automático (`inSampleSize`) y botón para compartir cualquier carpeta por Wi-Fi con QR.
+- **VNC inteligente:** calidad adaptativa (*Ahorro* / *Equilibrado* / *Nítido*) sensible a batería/temperatura y reconexión automática con retroceso exponencial (`1s → 2s → 4s`, máx. 3 intentos).
+- **Controles Linux en el panel rápido (`QuickSettingsShade`):** accesos directos a Escritorio VNC, Terminal, Audio Linux, HTTP Wi-Fi y *Pro y Red*.
+- **Arrastre continuo (*Drag & Drop*) en el Inicio:** reordenamiento táctil en la cuadrícula manteniendo controles accesibles `←`/`→`.
+- **Gestor de claves SSH (`Ed25519` / `RSA-2048`):** almacenamiento en `filesDir/ssh/`, copia de clave pública + huella `SHA256:`, sin exponer nunca la clave privada y protegido con biometría (`BiometricPrompt`).
+- **Widget nativo de Android (`BrowKnowQuickWidgetProvider`):** accesos directos a Terminal, Escritorio VNC y Ajustes con estado en vivo del servidor HTTP.
+
+### Añadido — Launcher Multipágina, Pro y Linux/VNC
+- **Inicio multipágina (`HorizontalPager`)** y **`AppWidgetHost` real** con selector buscable de widgets de cualquier aplicación instalada.
+- **Atajos Linux/VNC en el Inicio**, gestos configurables, cuadrícula/iconos/etiquetas personalizables, formas de icono y tamaño del dock (`3–6`).
+- **Escritorio Linux VNC integrado:** cliente RFB propio con autoajuste vertical/horizontal a la resolución real del dispositivo, auto-reparación de bloqueos `dpkg`, audio PulseAudio (`LinuxAudioBridge`), macros configurables, sensibilidad de trackpad, sesiones paralelas y soporte de teclado/ratón físico.
+- **Terminal avanzada:** 5 temas de color (*Default*, *Dracula*, *Nord*, *Solarized*, *Matrix*), historial persistente, autocompletado en vivo, búsqueda en salida, snippets y exportación SAF (`.txt`).
+- **Herramientas Pro y Red:** scripts de automatización, servidor HTTP local LAN, monitor de IPs/puertos (`/proc/net/tcp`), perfiles de túnel SSH (sin contraseñas), respaldos `.tar.gz` del rootfs y centro de diagnósticos/crash logs.
+
+### Precompilado y base
+- **Personalización de barra superior y módulo RRO** (**Ajustes → Barra Sistema**): `sysui_qs_tiles`, `icon_blacklist`, paleta Material You (Monet), desenfoque global, porcentaje de batería, indicador de toques, animaciones, modo noche, DPI (`wm density`) y `browknow-systemui-rro.zip`.
+- **Librerías nativas de 16 KB (`0x4000`)** para `arm64-v8a` y `x86_64` (`libbrowknow_core.so`, `libtalloc.so`, `libproot.so`, `libproot-loader.so`).
+- **CI/CD en GitHub Actions:** compilación, verificación ELF de 16 KB, tests Robolectric/JUnit, `SHA256SUMS.txt` y releases automáticas en tags `v*`.

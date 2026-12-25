@@ -36,11 +36,24 @@ object LauncherExpansionStore {
     private val _requestedHomePageId = MutableStateFlow<String?>(null)
     val requestedHomePageId: StateFlow<String?> = _requestedHomePageId.asStateFlow()
 
+    private val _requestedOpenApp = MutableStateFlow<com.browknow.launcher.bridge.AppId?>(null)
+    val requestedOpenApp: StateFlow<com.browknow.launcher.bridge.AppId?> = _requestedOpenApp.asStateFlow()
+
     private val _configVersion = MutableStateFlow(0)
     val configVersion: StateFlow<Int> = _configVersion.asStateFlow()
 
     private fun bumpVersion() {
         _configVersion.value = _configVersion.value + 1
+    }
+
+    fun requestOpenApp(app: com.browknow.launcher.bridge.AppId) {
+        _requestedOpenApp.value = app
+    }
+
+    fun consumeRequestedOpenApp(): com.browknow.launcher.bridge.AppId? {
+        val v = _requestedOpenApp.value
+        _requestedOpenApp.value = null
+        return v
     }
 
     fun requestSelectHomePage(pageId: String) {

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FlashlightOn
@@ -38,8 +39,11 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -89,7 +93,15 @@ fun QuickSettingsShade(
     onScreenshot: () -> Unit,
     onOpenEngine: () -> Unit,
     onDismissNotif: (String) -> Unit,
-    onClearNotifs: () -> Unit
+    onClearNotifs: () -> Unit,
+    onOpenDesktop: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
+    onOpenProPanel: () -> Unit = {},
+    linuxAudioEnabled: Boolean = false,
+    onToggleLinuxAudio: () -> Unit = {},
+    httpServerRunning: Boolean = false,
+    httpServerUrl: String? = null,
+    onToggleHttpServer: () -> Unit = {}
 ) {
     val c = LocalBrowKnowColors.current
     val m = LocalAdaptiveMetrics.current
@@ -161,6 +173,62 @@ fun QuickSettingsShade(
                             QuickTile("Giro: ${state.phone.rotationMode}", Icons.Rounded.ScreenRotation, state.phone.rotationMode != "auto", onRotateCycle, Modifier.weight(1f))
                             QuickTile("Captura", Icons.Rounded.Screenshot, false, onScreenshot, Modifier.weight(1f))
                             QuickTile("Motor", Icons.Rounded.Memory, state.engineRunning, onOpenEngine, Modifier.weight(1f))
+                        }
+                    }
+                }
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = c.s3.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, c.line),
+                        modifier = Modifier.fillMaxWidth().testTag("shade_linux_controls")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text("Linux y Servicios", color = c.tx, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                if (httpServerUrl != null) {
+                                    StatusPill("HTTP ON", BkAndroid, compact = true)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                QuickTile(
+                                    label = "Escritorio",
+                                    icon = Icons.Rounded.DesktopWindows,
+                                    active = state.activeApp == AppId.DESKTOP,
+                                    onClick = onOpenDesktop,
+                                    modifier = Modifier.weight(1f).testTag("shade_linux_desktop")
+                                )
+                                QuickTile(
+                                    label = "Terminal",
+                                    icon = Icons.Rounded.Terminal,
+                                    active = state.activeApp == AppId.TERMINAL,
+                                    onClick = onOpenTerminal,
+                                    modifier = Modifier.weight(1f).testTag("shade_linux_terminal")
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                QuickTile(
+                                    label = if (linuxAudioEnabled) "Audio ON" else "Audio OFF",
+                                    icon = Icons.Rounded.VolumeUp,
+                                    active = linuxAudioEnabled,
+                                    onClick = onToggleLinuxAudio,
+                                    modifier = Modifier.weight(1f).testTag("shade_linux_audio")
+                                )
+                                QuickTile(
+                                    label = if (httpServerRunning) "HTTP ON" else "HTTP Wi-Fi",
+                                    icon = Icons.Rounded.Share,
+                                    active = httpServerRunning,
+                                    onClick = onToggleHttpServer,
+                                    modifier = Modifier.weight(1f).testTag("shade_linux_http")
+                                )
+                                QuickTile(
+                                    label = "Pro / Red",
+                                    icon = Icons.Rounded.Tune,
+                                    active = false,
+                                    onClick = onOpenProPanel,
+                                    modifier = Modifier.weight(1f).testTag("shade_linux_pro")
+                                )
+                            }
                         }
                     }
                 }

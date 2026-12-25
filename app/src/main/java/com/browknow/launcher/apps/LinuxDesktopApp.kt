@@ -169,6 +169,11 @@ fun LinuxDesktopApp(
     var frameBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var stats by remember { mutableStateOf(VncSessionStats(width = 1280, height = 720)) }
     var lastRemoteClip by remember { mutableStateOf("") }
+    var autoReconnectEnabled by remember { mutableStateOf(true) }
+    var userInitiatedDisconnect by remember { mutableStateOf(false) }
+    var reconnectAttempts by remember { mutableIntStateOf(0) }
+    var reconnectJob by remember { mutableStateOf<Job?>(null) }
+    var vncQualityMode by remember { mutableStateOf("BALANCED") }
     var extraSlots by remember { mutableStateOf<List<com.browknow.launcher.platform.VncSessionSlot>>(emptyList()) }
     var activeSlotId by remember { mutableStateOf("primary") }
 
@@ -300,6 +305,9 @@ fun LinuxDesktopApp(
             onToast("Revisa el host y puerto VNC (1–65535).", "warn")
             return
         }
+        reconnectJob?.cancel()
+        reconnectJob = null
+        userInitiatedDisconnect = false
         client.connect(
             scope = scope,
             host = cleanHost,
@@ -311,6 +319,7 @@ fun LinuxDesktopApp(
             },
             onFrame = { bmp, sessionStats ->
                 val wasInactive = !sessionActive
+                reconnectAttempts = 0
                 frameBitmap = bmp
                 stats = sessionStats
                 connected = true
@@ -324,12 +333,30 @@ fun LinuxDesktopApp(
             },
             onDisconnected = { reason ->
                 connected = false
-                statusMsg = reason
+                if (autoReconnectEnabled && !userInitiatedDisconnect && reconnectAttempts < 3) {
+                    val attempt = reconnectAttempts + 1
+                    reconnectAttempts = attempt
+                    val delayMs = 1000L shl (attempt - 1) // 1s, 2s, 4s
+                    statusMsg = "$reason · Reintentando ($attempt/3) en ${delayMs / 1000}s..."
+                    reconnectJob?.cancel()
+                    reconnectJob = scope.launch {
+                        delay(delayMs)
+                        if (!userInitiatedDisconnect && !connected) {
+                            connectVnc()
+                        }
+                    }
+                } else {
+                    statusMsg = reason
+                }
             }
         )
     }
 
     fun disconnectViewer() {
+        userInitiatedDisconnect = true
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnectAttempts = 0
         client.disconnect()
         connected = false
         sessionActive = false
@@ -895,6 +922,32 @@ fun LinuxDesktopApp(
                                         label = { Text(if (linuxAudioEnabled) "Audio PulseAudio ON" else "Audio Linux OFF") },
                                         modifier = Modifier.testTag("desktop_audio_toggle")
                                     )
+                                    FilterChip(
+                                        selected = autoReconnectEnabled,
+                                        onClick = { autoReconnectEnabled = !autoReconnectEnabled },
+                                        label = { Text(if (autoReconnectEnabled) "Auto-reconectar ON" else "Auto-reconectar OFF") },
+                                        modifier = Modifier.testTag("desktop_autoreconnect_toggle")
+                                    )
+                                    listOf(
+                                        Triple("ECO", "Ahorro", 0.55f),
+                                        Triple("BALANCED", "Equilibrado", 0.75f),
+                                        Triple("SHARP", "Nítido", 1.0f)
+                                    ).forEach { (id, lbl, scale) ->
+                                        FilterChip(
+                                            selected = vncQualityMode == id,
+                                            onClick = {
+                                                vncQualityMode = id
+                                                val tele = PerformanceTuner.readPowerTelemetry(ctx)
+                                                val capped = if (id == "SHARP" && tele.batteryPercent in 1..15) {
+                                                    onToast("Batería baja (${tele.batteryPercent}%): ajustando a 0.75x", "warn")
+                                                    0.75f
+                                                } else scale
+                                                resolutionScale = capped
+                                            },
+                                            label = { Text(lbl, maxLines = 1) },
+                                            modifier = Modifier.testTag("desktop_quality_${id.lowercase()}")
+                                        )
+                                    }
                                     FilterChip(
                                         selected = vncFgsEnabled,
                                         onClick = {

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,21 +64,28 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
+import com.browknow.launcher.platform.BiometricHelper
 import com.browknow.launcher.platform.BrowKnowNative
+import com.browknow.launcher.platform.BrowKnowQuickWidgetProvider
 import com.browknow.launcher.platform.IconShapeStyle
 import com.browknow.launcher.platform.LauncherExpansionStore
 import com.browknow.launcher.platform.LauncherProStore
 import com.browknow.launcher.platform.ListeningPortInfo
 import com.browknow.launcher.platform.LocalHttpFileServer
 import com.browknow.launcher.platform.LocalNetworkTools
+import com.browknow.launcher.platform.QrCodeView
+import com.browknow.launcher.platform.SshKeyManager
 import com.browknow.launcher.platform.SshTunnelProfile
 import com.browknow.launcher.platform.StartupScript
 import com.browknow.launcher.platform.StartupScriptTrigger
 import com.browknow.launcher.platform.TerminalColorTheme
 import com.browknow.launcher.platform.VncMacro
+import com.browknow.launcher.platform.WorkspaceManager
+import com.browknow.launcher.platform.WorkspaceProfile
 import com.browknow.launcher.platform.defaultVncMacros
 import com.browknow.launcher.platform.RfbVncClient
 import com.browknow.launcher.ui.theme.BkAmber
@@ -106,10 +115,29 @@ fun LauncherProPanel(
     var macros by remember { mutableStateOf(LauncherProStore.loadVncMacros(ctx)) }
     var scripts by remember { mutableStateOf(LauncherProStore.loadStartupScripts(ctx)) }
     var tunnels by remember { mutableStateOf(LauncherProStore.loadSshTunnels(ctx)) }
+    var workspaces by remember { mutableStateOf(WorkspaceManager.loadAll(ctx)) }
+    var activeWorkspaceId by remember { mutableStateOf(WorkspaceManager.loadActiveId(ctx)) }
+    var sshKeyInfo by remember { mutableStateOf(SshKeyManager.loadPublicKeyInfo(ctx)) }
+    var showAddWorkspace by remember { mutableStateOf(false) }
 
     var showAddScript by remember { mutableStateOf(false) }
     var showAddTunnel by remember { mutableStateOf(false) }
     var showAddMacro by remember { mutableStateOf(false) }
+
+    val activity = ctx as? FragmentActivity
+    fun runWithOptionalBiometric(title: String, subtitle: String, action: () -> Unit) {
+        if (BiometricHelper.isAvailable(ctx) && activity != null) {
+            BiometricHelper.authenticate(
+                activity = activity,
+                title = title,
+                subtitle = subtitle,
+                onSuccess = action,
+                onError = { msg -> onToast(msg, "warn") }
+            )
+        } else {
+            action()
+        }
+    }
 
     var localIps by remember { mutableStateOf<List<String>>(emptyList()) }
     var openPorts by remember { mutableStateOf<List<ListeningPortInfo>>(emptyList()) }
@@ -140,6 +168,54 @@ fun LauncherProPanel(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Workspaces (complete launcher & Linux mode presets)
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Workspaces, contentDescription = null, tint = BkAndroid)
+                        Text("Modos de trabajo (Workspaces)", color = c.tx, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showAddWorkspace = true }, modifier = Modifier.testTag("add_workspace_btn")) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Guardar modo actual", tint = BkAndroid)
+                        }
+                    }
+                    Text("Cambia forma de iconos, dock, columnas, tema de terminal, rendimiento y audio de un toque.", color = c.tx2, style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val defaultIds = remember { WorkspaceManager.defaultPresets().map { it.id }.toSet() }
+                        workspaces.forEach { ws ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = activeWorkspaceId == ws.id,
+                                    onClick = {
+                                        WorkspaceManager.applyWorkspace(ctx, ws)
+                                        activeWorkspaceId = ws.id
+                                        iconShape = ws.iconShape
+                                        dockMax = ws.dockMaxIcons
+                                        termTheme = ws.terminalTheme
+                                        onToast("Modo '${ws.name}' aplicado.", "ok")
+                                    },
+                                    label = { Text(ws.name, maxLines = 1) },
+                                    modifier = Modifier.testTag("workspace_chip_${ws.id}")
+                                )
+                                if (ws.id !in defaultIds) {
+                                    IconButton(onClick = {
+                                        val remaining = workspaces.filterNot { it.id == ws.id }
+                                        workspaces = remaining
+                                        WorkspaceManager.saveCustom(ctx, remaining.filterNot { it.id in defaultIds })
+                                    }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar modo ${ws.name}", tint = c.tx3, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Visual customization (Icon shape + dock size + terminal theme)
         item {
             GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
@@ -352,6 +428,7 @@ fun LauncherProPanel(
                             onClick = {
                                 if (httpRunning) {
                                     LocalHttpFileServer.stop()
+                                    BrowKnowQuickWidgetProvider.refreshAll(ctx)
                                     onToast("Servidor HTTP detenido.", "ok")
                                 } else {
                                     val dir = when (shareChoice) {
@@ -361,7 +438,10 @@ fun LauncherProPanel(
                                     }.apply { mkdirs() }
                                     val port = httpPortText.toIntOrNull() ?: 8888
                                     LocalHttpFileServer.start(scope, dir, port)
-                                        .onSuccess { url -> onToast("Compartiendo en $url", "ok") }
+                                        .onSuccess { url ->
+                                            BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                                            onToast("Compartiendo en $url", "ok")
+                                        }
                                         .onFailure { err -> onToast("Error: ${err.message}", "err") }
                                 }
                             },
@@ -385,6 +465,20 @@ fun LauncherProPanel(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Copiar URL")
                             }
+                        }
+                    }
+                    httpUrl?.let { activeUrl ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            QrCodeView(
+                                content = activeUrl,
+                                size = 160.dp,
+                                modifier = Modifier.testTag("http_share_qr")
+                            )
+                            Text("Escanea desde otro dispositivo en la misma red Wi-Fi", color = c.tx3, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -472,7 +566,120 @@ fun LauncherProPanel(
                 }
             }
         }
+        // 7. SSH Key Manager (private key never exposed, gated by biometrics)
+        item {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Key, contentDescription = null, tint = BkCyan)
+                        Text("Claves SSH (Ed25519 / RSA)", color = c.tx, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (sshKeyInfo != null) {
+                            StatusPill(sshKeyInfo!!.algorithm, BkAndroid, compact = true)
+                        }
+                    }
+                    val info = sshKeyInfo
+                    if (info == null) {
+                        Text("Genera un par de claves SSH en almacenamiento privado de la app. La clave privada nunca se muestra ni se exporta.", color = c.tx2, style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = {
+                                runWithOptionalBiometric("Generar clave SSH", "Confirma tu identidad para crear el par de claves") {
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) { SshKeyManager.generateKeyPair(ctx) }
+                                        res.onSuccess { generated ->
+                                            sshKeyInfo = generated
+                                            onToast("Clave ${generated.algorithm} creada.", "ok")
+                                        }.onFailure { err ->
+                                            onToast("Error SSH: ${err.message}", "err")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("ssh_key_generate_btn")
+                        ) {
+                            Text("Generar clave SSH")
+                        }
+                    } else {
+                        Text("Huella: ${info.fingerprintSha256}", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                        Text(info.publicKeyLine, color = c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("ssh_public_key", info.publicKeyLine))
+                                    onToast("Clave pública copiada.", "ok")
+                                },
+                                modifier = Modifier.weight(1f).testTag("ssh_key_copy_pub_btn")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copiar pública", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runWithOptionalBiometric("Eliminar clave SSH", "Confirma para borrar la clave privada local") {
+                                        SshKeyManager.deleteKeyPair(ctx)
+                                        sshKeyInfo = null
+                                        onToast("Par de claves SSH eliminado.", "ok")
+                                    }
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = BkRed),
+                                modifier = Modifier.weight(1f).testTag("ssh_key_delete_btn")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Eliminar", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    if (showAddWorkspace) {
+        var wsName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddWorkspace = false },
+            title = { Text("Guardar modo de trabajo actual") },
+            text = {
+                OutlinedTextField(
+                    value = wsName,
+                    onValueChange = { wsName = it },
+                    label = { Text("Nombre (ej: Estudio, Viaje)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = wsName.isNotBlank(),
+                    onClick = {
+                        val grid = LauncherExpansionStore.loadGrid(ctx)
+                        val perf = LauncherExpansionStore.loadPerformanceProfile(ctx)
+                        val audio = LauncherExpansionStore.loadLinuxAudioEnabled(ctx)
+                        val created = WorkspaceProfile(
+                            id = "ws_${System.currentTimeMillis()}",
+                            name = wsName.trim(),
+                            iconShape = iconShape,
+                            dockMaxIcons = dockMax,
+                            gridColumns = grid.columns,
+                            terminalTheme = termTheme,
+                            performanceProfile = perf,
+                            linuxAudioEnabled = audio
+                        )
+                        val defaultIds = WorkspaceManager.defaultPresets().map { it.id }.toSet()
+                        val updated = workspaces + created
+                        workspaces = updated
+                        WorkspaceManager.saveCustom(ctx, updated.filterNot { it.id in defaultIds })
+                        WorkspaceManager.applyWorkspace(ctx, created)
+                        activeWorkspaceId = created.id
+                        showAddWorkspace = false
+                        onToast("Modo '${created.name}' guardado.", "ok")
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showAddWorkspace = false }) { Text("Cancelar") } }
+        )
     }
 
     if (showAddScript) {

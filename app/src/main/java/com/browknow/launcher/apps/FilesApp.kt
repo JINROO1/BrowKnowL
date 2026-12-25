@@ -1,10 +1,15 @@
 package com.browknow.launcher.apps
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -67,19 +72,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browknow.launcher.bridge.FsNode
 import com.browknow.launcher.platform.AndroidSystemBridge
+import com.browknow.launcher.platform.BrowKnowQuickWidgetProvider
+import com.browknow.launcher.platform.LocalHttpFileServer
 import com.browknow.launcher.platform.PublicMediaStore
+import com.browknow.launcher.platform.QrCodeView
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAmber
 import com.browknow.launcher.ui.theme.BkAndroid
@@ -109,6 +121,20 @@ private fun isTextEditable(name: String): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return ext in setOf("txt", "md", "sh", "conf", "prop", "json", "xml", "log", "kt", "kts", "java", "c", "h", "rs", "py", "js", "ts", "yml", "yaml", "ini", "cfg", "csv", "toml", "")
 }
+
+private fun isImageFile(name: String): Boolean {
+    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    return ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+}
+
+private fun decodeSampledImage(path: String, maxDim: Int = 1280): android.graphics.Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(path, opts)
+}.getOrNull()
 
 @Composable
 fun FilesApp(
@@ -146,6 +172,12 @@ fun FilesApp(
     var chmodText by remember { mutableStateOf("0755") }
     var infoTarget by remember { mutableStateOf<FsNode?>(null) }
     var confirmDelete by remember { mutableStateOf<FsNode?>(null) }
+    var imagePreviewNode by remember { mutableStateOf<FsNode?>(null) }
+    var showWifiQrDialog by remember { mutableStateOf(false) }
+    val httpScope = rememberCoroutineScope()
+    val httpRunning by LocalHttpFileServer.running.collectAsStateWithLifecycle()
+    val httpUrl by LocalHttpFileServer.activeUrl.collectAsStateWithLifecycle()
+    var httpError by remember { mutableStateOf<String?>(null) }
 
     val currentPath = state.realFsPath.ifBlank { PublicMediaStore.preferredTerminalHome(ctx) }
     val allFilesOk = PublicMediaStore.hasAllFilesAccess()
@@ -174,6 +206,8 @@ fun FilesApp(
             searchOpen = false
             searchQuery = ""
             onNavigate(node.path)
+        } else if (isImageFile(node.name)) {
+            imagePreviewNode = node
         } else if (isTextEditable(node.name)) {
             val content = AndroidSystemBridge(ctx).readRealFilePreview(node.path, useRoot = useRoot)
             editingNode = node to content
@@ -287,6 +321,23 @@ fun FilesApp(
             }
             IconButton(onClick = { onOpenInTerminal(currentPath) }) {
                 Icon(Icons.Rounded.Terminal, contentDescription = "Abrir en terminal", tint = BkAndroid)
+            }
+            IconButton(
+                onClick = {
+                    val dir = File(currentPath)
+                    if (!httpRunning) {
+                        LocalHttpFileServer.start(httpScope, dir, 8888)
+                            .onSuccess {
+                                httpError = null
+                                BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                            }
+                            .onFailure { err -> httpError = err.message }
+                    }
+                    showWifiQrDialog = true
+                },
+                modifier = Modifier.testTag("files_share_wifi_qr")
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = "Compartir carpeta por Wi-Fi QR", tint = if (httpRunning) BkAndroid else BkCyan)
             }
             IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.testTag("files_toggle_grid")) {
                 Icon(if (gridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView, contentDescription = "Cambiar vista", tint = c.tx2)
@@ -587,6 +638,79 @@ fun FilesApp(
                 ) { Text("Eliminar") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar") } }
+        )
+    }
+
+    imagePreviewNode?.let { imgNode ->
+        val bmp = remember(imgNode.path) { decodeSampledImage(imgNode.path) }
+        AlertDialog(
+            onDismissRequest = { imagePreviewNode = null },
+            containerColor = c.s1,
+            title = { Text(imgNode.name, color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = imgNode.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                    )
+                } else {
+                    Text("No se pudo decodificar la imagen.", color = BkAmber)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { PublicMediaStore.openFileWithSystem(ctx, File(imgNode.path)) }) {
+                    Text("Abrir externa")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { imagePreviewNode = null }) { Text("Cerrar") }
+            }
+        )
+    }
+
+    if (showWifiQrDialog) {
+        AlertDialog(
+            onDismissRequest = { showWifiQrDialog = false },
+            containerColor = c.s1,
+            title = { Text("Compartir carpeta por Wi-Fi", color = c.tx) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val active = httpUrl
+                    if (active != null) {
+                        QrCodeView(content = active, size = 180.dp, modifier = Modifier.testTag("files_wifi_qr_view"))
+                        Text(active, color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                        Text("Carpeta: $currentPath", color = c.tx3, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(httpError ?: "Iniciando servidor HTTP local...", color = if (httpError != null) BkRed else c.tx2, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                if (httpUrl != null) {
+                    Button(onClick = {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("wifi_share_url", httpUrl))
+                    }) { Text("Copiar URL") }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (httpRunning) {
+                        TextButton(onClick = {
+                            LocalHttpFileServer.stop()
+                            BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                            showWifiQrDialog = false
+                        }) { Text("Detener", color = BkRed) }
+                    }
+                    TextButton(onClick = { showWifiQrDialog = false }) { Text("Cerrar") }
+                }
+            }
         )
     }
 }

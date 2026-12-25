@@ -1,6 +1,6 @@
 {
   "name": "BrowKnow Launcher",
-  "description": "Lanzador Android + Debian (proot/chroot/Shizuku) con layout 100 % fluido, control dual y panel de compatibilidad Android 14/15/16.",
+  "description": "Launcher Android multipágina con escritorio Linux VNC integrado, proot/chroot 16 KB, Workspaces, QR HTTP, claves SSH y centro de control privilegiado (Root/Shizuku/ADB).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

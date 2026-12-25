@@ -315,7 +315,7 @@ fun SettingsApp(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPickCustomWallpaper(uri)
     }
-    val tabs = listOf("General", "Fondo", "Permisos", "Compat", "Barra Sistema", "Widgets", "Avanzado", "Pro y Red")
+    val tabs = listOf("General", "Fondo", "Permisos", "Compat", "Barra Sistema", "Widgets", "Avanzado", "Pro y Red", "Privilegios")
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
             selectedTabIndex = state.settingsTab.coerceIn(0, tabs.lastIndex),
@@ -582,6 +582,10 @@ fun SettingsApp(
             7 -> LauncherProPanel(
                 onRunInTerminal = onOpenTerminalWithCmd,
                 onToast = { msg, kind -> onSystemUiFeedback(msg, kind != "err") }
+            )
+            8 -> PrivilegedControlTab(
+                state = state,
+                onFeedback = onSystemUiFeedback
             )
             else -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {

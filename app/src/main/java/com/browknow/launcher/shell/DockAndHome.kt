@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -63,7 +64,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -923,30 +928,80 @@ private fun AppGridSection(
     onLongPressApp: (AppId) -> Unit
 ) {
     val m = LocalAdaptiveMetrics.current
-    val c = LocalBrowKnowColors.current
     val resolvedIcon = iconSizeDp.coerceIn(38, 72).dp
     val rows = apps.chunked(cols)
-    Column(verticalArrangement = Arrangement.spacedBy(m.gap * 1.1f)) {
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var cellWidthPx by remember { mutableStateOf(1f) }
+    var cellHeightPx by remember { mutableStateOf(1f) }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(m.gap * 1.1f),
+        modifier = Modifier.onSizeChanged { sz ->
+            if (cols > 0 && sz.width > 0) cellWidthPx = sz.width.toFloat() / cols
+            if (rows.isNotEmpty() && sz.height > 0) cellHeightPx = sz.height.toFloat() / rows.size
+        }
+    ) {
         if (reorderMode) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Modo ordenar: mueve iconos", color = BkCyan, style = MaterialTheme.typography.labelSmall)
-                TextButton(onClick = onToggleReorder) { Text("Listo") }
+                Text("Modo ordenar: arrastra un icono o usa ← →", color = BkCyan, style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { draggingIndex = null; dragOffset = Offset.Zero; onToggleReorder() }) { Text("Listo") }
             }
         }
         rows.forEachIndexed { rowIdx, rowApps ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 rowApps.forEachIndexed { colIdx, app ->
                     val globalIdx = rowIdx * cols + colIdx
+                    val isDragging = draggingIndex == globalIdx
                     val badge = when (app) {
                         AppId.MESSAGES -> state.unreadMessagesCount
                         AppId.PACKAGES -> state.availableUpdatesCount
                         else -> 0
                     }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .zIndex(if (isDragging) 12f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationX = dragOffset.x
+                                    translationY = dragOffset.y
+                                    scaleX = 1.09f
+                                    scaleY = 1.09f
+                                    shadowElevation = 14f
+                                }
+                            }
+                            .pointerInput(reorderMode, globalIdx, apps.size, cols, cellWidthPx, cellHeightPx) {
+                                if (!reorderMode) return@pointerInput
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggingIndex = globalIdx
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        draggingIndex = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDragEnd = {
+                                        val deltaCol = kotlin.math.round(dragOffset.x / cellWidthPx.coerceAtLeast(1f)).toInt()
+                                        val deltaRow = kotlin.math.round(dragOffset.y / cellHeightPx.coerceAtLeast(1f)).toInt()
+                                        val targetIdx = (globalIdx + deltaRow * cols + deltaCol).coerceIn(0, apps.lastIndex)
+                                        if (targetIdx != globalIdx) onMoveApp(globalIdx, targetIdx)
+                                        draggingIndex = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffset += dragAmount
+                                    }
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         SquircleAppIcon(
                             app = app,
                             iconSize = resolvedIcon,

@@ -199,6 +199,23 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     var startupPermDismissed by rememberSaveable { mutableStateOf(false) }
     var runtimeFlowDone by remember { mutableStateOf(false) }
     val globalSearchOpen by com.browknow.launcher.platform.LauncherExpansionStore.requestedGlobalSearch.collectAsStateWithLifecycle()
+    val requestedOpenApp by com.browknow.launcher.platform.LauncherExpansionStore.requestedOpenApp.collectAsStateWithLifecycle()
+    val httpRunning by com.browknow.launcher.platform.LocalHttpFileServer.running.collectAsStateWithLifecycle()
+    val httpUrl by com.browknow.launcher.platform.LocalHttpFileServer.activeUrl.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var linuxAudioOn by remember { mutableStateOf(com.browknow.launcher.platform.LauncherExpansionStore.loadLinuxAudioEnabled(ctx)) }
+
+    LaunchedEffect(requestedOpenApp) {
+        val target = requestedOpenApp ?: return@LaunchedEffect
+        com.browknow.launcher.platform.LauncherExpansionStore.consumeRequestedOpenApp()
+        openWithBiometricCheck(target)
+    }
+
+    LaunchedEffect(state.shadeOpen) {
+        if (state.shadeOpen) {
+            linuxAudioOn = com.browknow.launcher.platform.LauncherExpansionStore.loadLinuxAudioEnabled(ctx)
+        }
+    }
 
     val runtimePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -402,7 +419,48 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                     },
                                     onOpenEngine = { openWithBiometricCheck(AppId.ENGINE) },
                                     onDismissNotif = vm::dismissNotification,
-                                    onClearNotifs = vm::clearNotifications
+                                    onClearNotifs = vm::clearNotifications,
+                                    onOpenDesktop = {
+                                        vm.setShadeOpen(false)
+                                        openWithBiometricCheck(AppId.DESKTOP)
+                                    },
+                                    onOpenTerminal = {
+                                        vm.setShadeOpen(false)
+                                        openWithBiometricCheck(AppId.TERMINAL)
+                                    },
+                                    onOpenProPanel = {
+                                        vm.setShadeOpen(false)
+                                        vm.setSettingsTab(7)
+                                        openWithBiometricCheck(AppId.SETTINGS)
+                                    },
+                                    linuxAudioEnabled = linuxAudioOn,
+                                    onToggleLinuxAudio = {
+                                        val next = !linuxAudioOn
+                                        linuxAudioOn = next
+                                        com.browknow.launcher.platform.LauncherExpansionStore.saveLinuxAudioEnabled(ctx, next)
+                                        vm.showToast(if (next) "Audio Linux activado" else "Audio Linux desactivado", "ok")
+                                    },
+                                    httpServerRunning = httpRunning,
+                                    httpServerUrl = httpUrl,
+                                    onToggleHttpServer = {
+                                        if (httpRunning) {
+                                            com.browknow.launcher.platform.LocalHttpFileServer.stop()
+                                            com.browknow.launcher.platform.BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                                            vm.showToast("Servidor HTTP Wi-Fi detenido", "ok")
+                                        } else {
+                                            val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                                                android.os.Environment.DIRECTORY_DOWNLOADS
+                                            ).apply { mkdirs() }
+                                            com.browknow.launcher.platform.LocalHttpFileServer.start(scope, dir, 8888)
+                                                .onSuccess { url ->
+                                                    com.browknow.launcher.platform.BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                                                    vm.showToast("Compartiendo Descargas: $url", "ok")
+                                                }
+                                                .onFailure { err ->
+                                                    vm.showToast("HTTP error: ${err.message}", "err")
+                                                }
+                                        }
+                                    }
                                 )
                             }
                             AnimatedVisibility(visible = state.recentsOpen, enter = fadeIn(), exit = fadeOut()) {
