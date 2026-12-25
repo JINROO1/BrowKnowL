@@ -12,12 +12,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -759,7 +762,8 @@ fun LinuxDesktopApp(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
@@ -815,17 +819,17 @@ fun LinuxDesktopApp(
                             }
                         } else {
                             Text("Entorno de escritorio", color = c.tx2, style = MaterialTheme.typography.labelMedium)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 DesktopEnvironment.entries.forEach { env ->
                                     FilterChip(
                                         selected = selectedEnv == env,
                                         onClick = { selectedEnv = env },
-                                        label = { Text(env.label) },
+                                        label = { Text(env.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                                         modifier = Modifier.testTag("desktop_env_${env.id}")
                                     )
                                 }
@@ -847,7 +851,7 @@ fun LinuxDesktopApp(
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (installBusy) "Instalando ${selectedEnv.label}..." else "Instalar ${selectedEnv.label}")
+                                    Text(if (installBusy) "Instalando ${selectedEnv.label}..." else "Instalar ${selectedEnv.label}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             } else {
                                 Text(
@@ -859,22 +863,22 @@ fun LinuxDesktopApp(
                                     color = c.tx2,
                                     style = MaterialTheme.typography.labelMedium
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     FilterChip(
                                         selected = autoFitScreen,
                                         onClick = { autoFitScreen = true },
-                                        label = { Text("Auto (Pantalla)") },
+                                        label = { Text("Auto (Pantalla)", maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("desktop_res_auto")
                                     )
                                     FilterChip(
                                         selected = autoFullscreenOnConnect,
                                         onClick = { autoFullscreenOnConnect = !autoFullscreenOnConnect },
-                                        label = { Text("Pantalla completa") },
+                                        label = { Text("Pantalla completa", maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("desktop_auto_fullscreen")
                                     )
                                     ResolutionPresets.forEach { res ->
@@ -884,33 +888,33 @@ fun LinuxDesktopApp(
                                                 autoFitScreen = false
                                                 resolution = res
                                             },
-                                            label = { Text(res) },
+                                            label = { Text(res, maxLines = 1, softWrap = false) },
                                             modifier = Modifier.testTag("desktop_res_$res")
                                         )
                                     }
                                 }
                                 if (autoFitScreen) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         ScalePresets.forEach { (scale, label) ->
                                             FilterChip(
                                                 selected = kotlin.math.abs(resolutionScale - scale) < 0.05f,
                                                 onClick = { resolutionScale = scale },
-                                                label = { Text(label) },
+                                                label = { Text(label, maxLines = 1, softWrap = false) },
                                                 modifier = Modifier.testTag("desktop_scale_$label")
                                             )
                                         }
                                     }
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     FilterChip(
                                         selected = linuxAudioEnabled,
@@ -919,13 +923,13 @@ fun LinuxDesktopApp(
                                             LauncherExpansionStore.saveLinuxAudioEnabled(ctx, linuxAudioEnabled)
                                             if (!linuxAudioEnabled) audioBridge.stop()
                                         },
-                                        label = { Text(if (linuxAudioEnabled) "Audio PulseAudio ON" else "Audio Linux OFF") },
+                                        label = { Text(if (linuxAudioEnabled) "Audio PulseAudio ON" else "Audio Linux OFF", maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("desktop_audio_toggle")
                                     )
                                     FilterChip(
                                         selected = autoReconnectEnabled,
                                         onClick = { autoReconnectEnabled = !autoReconnectEnabled },
-                                        label = { Text(if (autoReconnectEnabled) "Auto-reconectar ON" else "Auto-reconectar OFF") },
+                                        label = { Text(if (autoReconnectEnabled) "Auto-reconectar ON" else "Auto-reconectar OFF", maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("desktop_autoreconnect_toggle")
                                     )
                                     listOf(
@@ -944,7 +948,7 @@ fun LinuxDesktopApp(
                                                 } else scale
                                                 resolutionScale = capped
                                             },
-                                            label = { Text(lbl, maxLines = 1) },
+                                            label = { Text(lbl, maxLines = 1, softWrap = false) },
                                             modifier = Modifier.testTag("desktop_quality_${id.lowercase()}")
                                         )
                                     }
@@ -954,7 +958,7 @@ fun LinuxDesktopApp(
                                             vncFgsEnabled = !vncFgsEnabled
                                             LauncherExpansionStore.saveVncFgsEnabled(ctx, vncFgsEnabled)
                                         },
-                                        label = { Text(if (vncFgsEnabled) "Notificación persistente" else "Solo en primer plano") },
+                                        label = { Text(if (vncFgsEnabled) "Notificación persistente" else "Solo en primer plano", maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("desktop_fgs_toggle")
                                     )
                                 }
@@ -962,37 +966,45 @@ fun LinuxDesktopApp(
                                     Text(audioStatusMsg, color = BkCyan, style = MaterialTheme.typography.labelSmall)
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Button(
                                         onClick = ::startLocalX11Server,
                                         enabled = !startingServer,
                                         colors = ButtonDefaults.buttonColors(containerColor = BkAndroid),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("desktop_start_x11")
+                                        modifier = Modifier.testTag("desktop_start_x11")
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(if (startingServer) "Iniciando..." else "Iniciar Escritorio")
+                                        Text(
+                                            if (startingServer) "Iniciando..." else "Iniciar Escritorio",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     if (vncServerRunning || startingServer) {
                                         OutlinedButton(
                                             onClick = ::stopLocalX11Server,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("desktop_stop_x11")
+                                            modifier = Modifier.testTag("desktop_stop_x11")
                                         ) {
                                             Icon(Icons.Rounded.Stop, contentDescription = null, tint = BkRed)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Detener X11")
+                                            Text("Detener X11", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
                             }
 
-                            Row(
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 OutlinedButton(
                                     onClick = ::repairDpkgLocksNow,
@@ -1001,7 +1013,7 @@ fun LinuxDesktopApp(
                                 ) {
                                     Icon(Icons.Rounded.Build, contentDescription = "Reparar bloqueos dpkg", modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Reparar dpkg")
+                                    Text("Reparar dpkg", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -1021,7 +1033,12 @@ fun LinuxDesktopApp(
                                 ) {
                                     Icon(Icons.Rounded.Terminal, contentDescription = "Registro Xvnc", modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(if (showXvncLog) "Ocultar log Xvnc" else "Ver log Xvnc")
+                                    Text(
+                                        if (showXvncLog) "Ocultar log Xvnc" else "Ver log Xvnc",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -1099,41 +1116,40 @@ fun LinuxDesktopApp(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
+                        Text("Perfiles guardados", color = c.tx, style = MaterialTheme.typography.titleSmall)
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Perfiles guardados", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val cleanHost = host.trim().ifEmpty { "127.0.0.1" }
-                                        val port = portText.trim().toIntOrNull() ?: 5901
-                                        val profId = "${cleanHost}_$port"
-                                        val existing = LauncherExpansionStore.loadShortcuts(ctx)
-                                        val newSc = LinuxShortcut(
-                                            id = "sc_vnc_$profId",
-                                            label = "VNC $cleanHost:$port",
-                                            kind = LinuxShortcutKind.VNC_PROFILE,
-                                            target = profId,
-                                            pageId = LauncherExpansionStore.loadPages(ctx).first().id
-                                        )
-                                        LauncherExpansionStore.saveShortcuts(ctx, existing.filterNot { it.id == newSc.id } + newSc)
-                                        onToast("Atajo VNC añadido al inicio", "ok")
-                                    },
-                                    modifier = Modifier.testTag("desktop_pin_vnc_home")
-                                ) {
-                                    Text("Al inicio")
-                                }
-                                OutlinedButton(
-                                    onClick = ::saveCurrentProfile,
-                                    modifier = Modifier.testTag("desktop_save_profile")
-                                ) {
-                                    Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Guardar perfil", modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Guardar")
-                                }
+                            OutlinedButton(
+                                onClick = {
+                                    val cleanHost = host.trim().ifEmpty { "127.0.0.1" }
+                                    val port = portText.trim().toIntOrNull() ?: 5901
+                                    val profId = "${cleanHost}_$port"
+                                    val existing = LauncherExpansionStore.loadShortcuts(ctx)
+                                    val newSc = LinuxShortcut(
+                                        id = "sc_vnc_$profId",
+                                        label = "VNC $cleanHost:$port",
+                                        kind = LinuxShortcutKind.VNC_PROFILE,
+                                        target = profId,
+                                        pageId = LauncherExpansionStore.loadPages(ctx).first().id
+                                    )
+                                    LauncherExpansionStore.saveShortcuts(ctx, existing.filterNot { it.id == newSc.id } + newSc)
+                                    onToast("Atajo VNC añadido al inicio", "ok")
+                                },
+                                modifier = Modifier.testTag("desktop_pin_vnc_home")
+                            ) {
+                                Text("Al inicio", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = ::saveCurrentProfile,
+                                modifier = Modifier.testTag("desktop_save_profile")
+                            ) {
+                                Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Guardar perfil", modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Guardar", maxLines = 1, softWrap = false)
                             }
                         }
                         Row(
@@ -1229,14 +1245,17 @@ fun LinuxDesktopApp(
                             color = c.tx2,
                             style = MaterialTheme.typography.labelSmall
                         )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Button(
                                 onClick = ::connectVnc,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("desktop_connect_vnc")
+                                modifier = Modifier.testTag("desktop_connect_vnc")
                             ) {
-                                Text("Conectar", maxLines = 1)
+                                Text("Conectar", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 enabled = extraSlots.size < 2,
@@ -1288,9 +1307,9 @@ fun LinuxDesktopApp(
                                     )
                                     onToast("Abriendo sesión paralela $cleanHost:$port", "ok")
                                 },
-                                modifier = Modifier.weight(1f).testTag("desktop_open_parallel_vnc")
+                                modifier = Modifier.testTag("desktop_open_parallel_vnc")
                             ) {
-                                Text("Sesión paralela", maxLines = 1)
+                                Text("Sesión paralela", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

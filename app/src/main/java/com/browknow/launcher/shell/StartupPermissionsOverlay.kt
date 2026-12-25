@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
@@ -75,6 +79,7 @@ fun StartupPermissionsOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.72f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -172,7 +177,7 @@ fun StartupPermissionsOverlay(
                                         onClick = { launchPermissionIntent(p) },
                                         modifier = Modifier.testTag("startup_perm_${p.id}")
                                     ) {
-                                        Text("Conceder")
+                                        Text("Conceder", maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -191,7 +196,12 @@ fun StartupPermissionsOverlay(
                             .fillMaxWidth()
                             .testTag("startup_perm_next")
                     ) {
-                        Text("Conceder siguiente: ${nextMissing.title}")
+                        Text(
+                            "Conceder siguiente: ${nextMissing.title}",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -203,7 +213,7 @@ fun StartupPermissionsOverlay(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Verificar")
+                        Text("Verificar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(modifier = Modifier.width(2.dp))
                     Button(
@@ -215,7 +225,12 @@ fun StartupPermissionsOverlay(
                             .weight(1f)
                             .testTag("startup_perm_continue")
                     ) {
-                        Text(if (nextMissing == null) "Entrar" else "Continuar")
+                        Text(
+                            if (nextMissing == null) "Entrar" else "Continuar",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -129,6 +133,8 @@ fun QuickSettingsShade(
         GlassCard(
             modifier = Modifier
                 .align(if (isSidePanel) Alignment.CenterEnd else Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
                 .then(
                     if (isSidePanel) Modifier.fillMaxHeight().width((m.widthDp * 0.42f).coerceIn(290f, 420f).dp)
                     else Modifier.fillMaxWidth().padding(m.pad)
@@ -361,7 +367,12 @@ fun RecentsOverlay(
             .clickable(onClick = onClose)
             .testTag("recents_overlay")
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(m.pad)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(m.pad)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Multitarea", color = c.tx, style = MaterialTheme.typography.headlineMedium)
@@ -480,7 +491,10 @@ fun LockScreenOverlay(
     ) {
         if (m.posture == BkPosture.LANDSCAPE) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(32.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(32.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -494,20 +508,23 @@ fun LockScreenOverlay(
                         Button(onClick = onBiometricUnlock, modifier = Modifier.testTag("unlock_biometric_button")) {
                             Icon(Icons.Rounded.Fingerprint, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Biometría")
+                            Text("Biometría", maxLines = 1, softWrap = false)
                         }
                     } else {
                         Button(onClick = onUnlock, modifier = Modifier.testTag("unlock_button")) {
                             Icon(Icons.Rounded.LockOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Desbloquear")
+                            Text("Desbloquear", maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
         } else {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 48.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {

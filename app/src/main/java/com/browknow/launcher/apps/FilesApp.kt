@@ -15,12 +15,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -273,80 +277,91 @@ fun FilesApp(
             }
         }
 
-        // Toolbar: Back, Breadcrumbs, Search, Hidden, Grid, New File, New Folder, Open Terminal
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(c.s1)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    val parent = File(currentPath).parent ?: "/"
-                    if (parent != currentPath) onNavigate(parent)
-                },
-                modifier = Modifier.testTag("files_up")
+        // Toolbar: Row 1 = Back, Breadcrumbs, Search; Row 2 = Actions
+        Column(modifier = Modifier.fillMaxWidth().background(c.s1)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Subir carpeta", tint = c.tx2)
+                IconButton(
+                    onClick = {
+                        val parent = File(currentPath).parent ?: "/"
+                        if (parent != currentPath) onNavigate(parent)
+                    },
+                    modifier = Modifier.testTag("files_up")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Subir carpeta", tint = c.tx2)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    breadcrumbs.forEach { (label, path) ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (path == currentPath) c.accent.copy(alpha = 0.2f) else c.s2,
+                            modifier = Modifier.clickable { onNavigate(path) }
+                        ) {
+                            Text(
+                                label,
+                                color = if (path == currentPath) c.accent else c.tx2,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }) {
+                    Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = "Buscar", tint = c.tx2)
+                }
             }
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                breadcrumbs.forEach { (label, path) ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (path == currentPath) c.accent.copy(alpha = 0.2f) else c.s2,
-                        modifier = Modifier.clickable { onNavigate(path) }
-                    ) {
-                        Text(
-                            label,
-                            color = if (path == currentPath) c.accent else c.tx2,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    }
+                IconButton(onClick = onToggleHidden) {
+                    Icon(if (state.fsShowHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = "Archivos ocultos", tint = if (state.fsShowHidden) BkCyan else c.tx3)
                 }
-            }
-            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }) {
-                Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = "Buscar", tint = c.tx2)
-            }
-            IconButton(onClick = onToggleHidden) {
-                Icon(if (state.fsShowHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = "Archivos ocultos", tint = if (state.fsShowHidden) BkCyan else c.tx3)
-            }
-            IconButton(onClick = { onOpenInTerminal(currentPath) }) {
-                Icon(Icons.Rounded.Terminal, contentDescription = "Abrir en terminal", tint = BkAndroid)
-            }
-            IconButton(
-                onClick = {
-                    val dir = File(currentPath)
-                    if (!httpRunning) {
-                        LocalHttpFileServer.start(httpScope, dir, 8888)
-                            .onSuccess {
-                                httpError = null
-                                BrowKnowQuickWidgetProvider.refreshAll(ctx)
-                            }
-                            .onFailure { err -> httpError = err.message }
-                    }
-                    showWifiQrDialog = true
-                },
-                modifier = Modifier.testTag("files_share_wifi_qr")
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = "Compartir carpeta por Wi-Fi QR", tint = if (httpRunning) BkAndroid else BkCyan)
-            }
-            IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.testTag("files_toggle_grid")) {
-                Icon(if (gridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView, contentDescription = "Cambiar vista", tint = c.tx2)
-            }
-            IconButton(onClick = { showNewFile = true }, modifier = Modifier.testTag("files_new_file")) {
-                Icon(Icons.Rounded.NoteAdd, contentDescription = "Nuevo archivo", tint = BkCyan)
-            }
-            IconButton(onClick = { showNewFolder = true }, modifier = Modifier.testTag("files_new_folder")) {
-                Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Nueva carpeta", tint = c.accent)
+                IconButton(onClick = { onOpenInTerminal(currentPath) }) {
+                    Icon(Icons.Rounded.Terminal, contentDescription = "Abrir en terminal", tint = BkAndroid)
+                }
+                IconButton(
+                    onClick = {
+                        val dir = File(currentPath)
+                        if (!httpRunning) {
+                            LocalHttpFileServer.start(httpScope, dir, 8888)
+                                .onSuccess {
+                                    httpError = null
+                                    BrowKnowQuickWidgetProvider.refreshAll(ctx)
+                                }
+                                .onFailure { err -> httpError = err.message }
+                        }
+                        showWifiQrDialog = true
+                    },
+                    modifier = Modifier.testTag("files_share_wifi_qr")
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Compartir carpeta por Wi-Fi QR", tint = if (httpRunning) BkAndroid else BkCyan)
+                }
+                IconButton(onClick = { gridMode = !gridMode }, modifier = Modifier.testTag("files_toggle_grid")) {
+                    Icon(if (gridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView, contentDescription = "Cambiar vista", tint = c.tx2)
+                }
+                IconButton(onClick = { showNewFile = true }, modifier = Modifier.testTag("files_new_file")) {
+                    Icon(Icons.Rounded.NoteAdd, contentDescription = "Nuevo archivo", tint = BkCyan)
+                }
+                IconButton(onClick = { showNewFolder = true }, modifier = Modifier.testTag("files_new_folder")) {
+                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = "Nueva carpeta", tint = c.accent)
+                }
             }
         }
 
@@ -521,19 +536,19 @@ fun FilesApp(
                     value = text,
                     onValueChange = { text = it },
                     textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily, color = c.tx),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 380.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp).imePadding()
                 )
             },
             confirmButton = {
                 Button(onClick = {
                     onSaveTextFile(node.path, text)
                     editingNode = null
-                }) { Text("Guardar") }
+                }) { Text("Guardar", maxLines = 1, softWrap = false) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { PublicMediaStore.openFileWithSystem(ctx, File(node.path)) }) { Text("App externa") }
-                    TextButton(onClick = { editingNode = null }) { Text("Cerrar") }
+                    TextButton(onClick = { PublicMediaStore.openFileWithSystem(ctx, File(node.path)) }) { Text("App externa", maxLines = 1, softWrap = false) }
+                    TextButton(onClick = { editingNode = null }) { Text("Cerrar", maxLines = 1, softWrap = false) }
                 }
             }
         )
@@ -545,12 +560,12 @@ fun FilesApp(
             containerColor = c.s1,
             title = { Text("Nueva carpeta", color = c.tx) },
             text = {
-                OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, placeholder = { Text("nombre-carpeta") }, singleLine = true)
+                OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, placeholder = { Text("nombre-carpeta") }, singleLine = true, modifier = Modifier.fillMaxWidth().imePadding())
             },
             confirmButton = {
-                Button(onClick = { onCreateFolder(newFolderName); newFolderName = ""; showNewFolder = false }) { Text("Crear") }
+                Button(onClick = { onCreateFolder(newFolderName); newFolderName = ""; showNewFolder = false }) { Text("Crear", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
@@ -560,12 +575,12 @@ fun FilesApp(
             containerColor = c.s1,
             title = { Text("Nuevo archivo", color = c.tx) },
             text = {
-                OutlinedTextField(value = newFileName, onValueChange = { newFileName = it }, placeholder = { Text("script.sh / notas.txt") }, singleLine = true)
+                OutlinedTextField(value = newFileName, onValueChange = { newFileName = it }, placeholder = { Text("script.sh / notas.txt") }, singleLine = true, modifier = Modifier.fillMaxWidth().imePadding())
             },
             confirmButton = {
-                Button(onClick = { onCreateFile(newFileName, ""); newFileName = ""; showNewFile = false }) { Text("Crear") }
+                Button(onClick = { onCreateFile(newFileName, ""); newFileName = ""; showNewFile = false }) { Text("Crear", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { showNewFile = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showNewFile = false }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
@@ -574,11 +589,11 @@ fun FilesApp(
             onDismissRequest = { renameTarget = null },
             containerColor = c.s1,
             title = { Text("Renombrar", color = c.tx) },
-            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true) },
+            text = { OutlinedTextField(value = renameText, onValueChange = { renameText = it }, singleLine = true, modifier = Modifier.fillMaxWidth().imePadding()) },
             confirmButton = {
-                Button(onClick = { onRename(target.path, renameText); renameTarget = null }) { Text("Aplicar") }
+                Button(onClick = { onRename(target.path, renameText); renameTarget = null }) { Text("Aplicar", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
@@ -588,20 +603,21 @@ fun FilesApp(
             containerColor = c.s1,
             title = { Text("Permisos chmod", color = c.tx) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(target.name, color = c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
-                    OutlinedTextField(value = chmodText, onValueChange = { chmodText = it }, placeholder = { Text("0755 / 0644") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = chmodText, onValueChange = { chmodText = it }, placeholder = { Text("0755 / 0644") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("0644", "0755", "0777").forEach { preset ->
-                            OutlinedButton(onClick = { chmodText = preset }) { Text(preset) }
+                            OutlinedButton(onClick = { chmodText = preset }) { Text(preset, maxLines = 1, softWrap = false) }
                         }
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = { onChmod(target.path, chmodText); chmodTarget = null }) { Text("Aplicar") }
+                Button(onClick = { onChmod(target.path, chmodText); chmodTarget = null }) { Text("Aplicar", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { chmodTarget = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { chmodTarget = null }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 

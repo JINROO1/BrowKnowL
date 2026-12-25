@@ -651,6 +651,7 @@ fun TerminalApp(
     if (showRenameDialog) {
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             title = { Text("Renombrar sesión", color = c.tx) },
             text = {
@@ -658,16 +659,17 @@ fun TerminalApp(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    placeholder = { Text("Ej: server, build, logs") }
+                    placeholder = { Text("Ej: server, build, logs") },
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 Button(onClick = {
                     onRenameSession(session.id, renameText)
                     showRenameDialog = false
-                }) { Text("Guardar") }
+                }) { Text("Guardar", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
@@ -676,6 +678,7 @@ fun TerminalApp(
         var cmdDraft by remember { mutableStateOf(input) }
         AlertDialog(
             onDismissRequest = { showAddSnippetDialog = false },
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             title = { Text("Nuevo snippet de terminal", color = c.tx) },
             text = {
@@ -709,15 +712,16 @@ fun TerminalApp(
                         LauncherExpansionStore.saveSnippets(ctx, updated)
                         showAddSnippetDialog = false
                     }
-                ) { Text("Guardar") }
+                ) { Text("Guardar", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { showAddSnippetDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showAddSnippetDialog = false }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             title = { Text("Tema de la terminal", color = c.tx) },
             text = {
@@ -751,7 +755,7 @@ fun TerminalApp(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) { Text("Cerrar") }
+                TextButton(onClick = { showThemeDialog = false }) { Text("Cerrar", maxLines = 1, softWrap = false) }
             }
         )
     }

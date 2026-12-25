@@ -10,12 +10,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -117,7 +122,13 @@ fun AppDrawerOverlay(
             .clickable(enabled = false) {}
             .testTag("app_drawer_overlay")
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(m.pad)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
+                .padding(m.pad)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (tab == "Dispositivo") "Apps del dispositivo (${filteredDevice.size})" else "Aplicaciones",
@@ -298,6 +309,8 @@ fun CommandPaletteOverlay(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.56f))
             .clickable(onClick = onClose)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
             .padding(20.dp),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -319,7 +332,7 @@ fun CommandPaletteOverlay(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag("command_palette_input")
                 )
-                LazyColumn(modifier = Modifier.height(320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (q.isNotBlank()) {
                         item {
                             Row(

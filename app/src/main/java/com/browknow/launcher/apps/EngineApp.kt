@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.bridge.CapStatus
 import com.browknow.launcher.bridge.Engine
@@ -143,18 +146,19 @@ private fun EngineMotorTab(
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Selector de motor", color = c.tx, style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         FilterChip(
                             selected = state.engine == Engine.PROOT,
                             onClick = { if (state.engine != Engine.PROOT) onMigrate(Engine.PROOT) },
-                            label = { Text("proot (userspace)") },
-                            modifier = Modifier.weight(1f).testTag("engine_select_proot")
+                            label = { Text("proot (userspace)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.testTag("engine_select_proot")
                         )
                         FilterChip(
                             selected = state.engine == Engine.CHROOT,
                             onClick = { onMigrate(Engine.CHROOT) },
-                            label = { Text(if (priv.uid == 0) "chroot (uid 0)" else "chroot·userns") },
-                            modifier = Modifier.weight(1f).testTag("engine_select_chroot")
+                            label = { Text(if (priv.uid == 0) "chroot (uid 0)" else "chroot·userns", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.testTag("engine_select_chroot")
                         )
                     }
                     if (!priv.canChroot) {
@@ -170,13 +174,14 @@ private fun EngineMotorTab(
                                     Text("Ruta de elevación", color = BkAmber, style = MaterialTheme.typography.titleSmall)
                                 }
                                 Text(priv.blockReason ?: "Sin privilegios", color = c.tx, style = MaterialTheme.typography.bodySmall)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     if (!state.caps.shizukuRunning) {
-                                        OutlinedButton(onClick = { onShizukuStart(ShizukuMode.ADB) }) { Text("Iniciar Shizuku") }
+                                        OutlinedButton(onClick = { onShizukuStart(ShizukuMode.ADB) }) { Text("Iniciar Shizuku", maxLines = 1, softWrap = false) }
                                     } else if (!state.caps.shizukuBound) {
-                                        OutlinedButton(onClick = onShizukuBind) { Text("Vincular") }
+                                        OutlinedButton(onClick = onShizukuBind) { Text("Vincular", maxLines = 1, softWrap = false) }
                                     }
-                                    OutlinedButton(onClick = onRequestRoot) { Text("Solicitar root") }
+                                    OutlinedButton(onClick = onRequestRoot) { Text("Solicitar root", maxLines = 1, softWrap = false) }
                                 }
                             }
                         }
@@ -229,11 +234,10 @@ private fun EngineMotorTab(
                     Text("SELinux: ${state.caps.selinux.label} · userns: ${state.caps.usernsProbe.label} · execFromData: ${state.caps.execFromDataAllowed}", color = c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     val dev = state.realDevice
                     if (dev != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             StatusPill("libproot.so: ${if (dev.hasLibProot) "OK" else "FALTA"}", if (dev.hasLibProot) BkAndroid else BkAmber, compact = true)
                             StatusPill("loader: ${if (dev.hasLibLoader) "OK" else "FALTA"}", if (dev.hasLibLoader) BkAndroid else BkAmber, compact = true)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatusPill("libtalloc.so: ${if (dev.hasLibTalloc) "OK" else "FALTA"}", if (dev.hasLibTalloc) BkAndroid else BkAmber, compact = true)
                             StatusPill("core JNI: ${if (dev.nativeCoreLoaded) "ACTIVO" else "NO"}", if (dev.nativeCoreLoaded) BkAndroid else BkAmber, compact = true)
                         }
@@ -285,24 +289,25 @@ private fun EnginePrivilegesTab(
                     if (state.shizukuStatusMsg.isNotBlank()) {
                         Text(state.shizukuStatusMsg, color = c.accent, style = MaterialTheme.typography.bodySmall)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         if (!caps.shizukuInstalled) {
-                            Button(onClick = onShizukuInstall, enabled = !state.shizukuBusy, modifier = Modifier.weight(1f)) { Text("Instalar") }
+                            Button(onClick = onShizukuInstall, enabled = !state.shizukuBusy) { Text("Instalar", maxLines = 1, softWrap = false) }
                         } else if (!caps.shizukuRunning) {
-                            Button(onClick = { onShizukuStart(ShizukuMode.ADB) }, enabled = !state.shizukuBusy, colors = ButtonDefaults.buttonColors(containerColor = BkShizuku), modifier = Modifier.weight(1f)) {
-                                Text("Iniciar ADB")
+                            Button(onClick = { onShizukuStart(ShizukuMode.ADB) }, enabled = !state.shizukuBusy, colors = ButtonDefaults.buttonColors(containerColor = BkShizuku)) {
+                                Text("Iniciar ADB", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = { onShizukuStart(ShizukuMode.ROOT) }, enabled = !state.shizukuBusy && caps.rootPresent, modifier = Modifier.weight(1f)) {
-                                Text("Iniciar root")
+                            OutlinedButton(onClick = { onShizukuStart(ShizukuMode.ROOT) }, enabled = !state.shizukuBusy && caps.rootPresent) {
+                                Text("Iniciar root", maxLines = 1, softWrap = false)
                             }
                         } else if (!caps.shizukuBound) {
-                            Button(onClick = onShizukuBind, colors = ButtonDefaults.buttonColors(containerColor = BkShizuku), modifier = Modifier.weight(1f)) {
-                                Text("Conceder permiso")
+                            Button(onClick = onShizukuBind, colors = ButtonDefaults.buttonColors(containerColor = BkShizuku)) {
+                                Text("Conceder permiso", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = onShizukuStop, modifier = Modifier.weight(1f)) { Text("Detener") }
+                            OutlinedButton(onClick = onShizukuStop) { Text("Detener", maxLines = 1, softWrap = false) }
                         } else {
-                            OutlinedButton(onClick = onShizukuUnbind, modifier = Modifier.weight(1f)) { Text("Revocar") }
-                            OutlinedButton(onClick = onShizukuStop, modifier = Modifier.weight(1f)) { Text("Detener") }
+                            OutlinedButton(onClick = onShizukuUnbind) { Text("Revocar", maxLines = 1, softWrap = false) }
+                            OutlinedButton(onClick = onShizukuStop) { Text("Detener", maxLines = 1, softWrap = false) }
                         }
                     }
                     Text("El arranque por ADB inalámbrico (uid 2000) muere al reiniciar; con root (uid 0) persiste.", color = c.tx3, style = MaterialTheme.typography.bodySmall)
@@ -321,14 +326,14 @@ private fun EnginePrivilegesTab(
                         )
                     }
                     Text("Permite uid 0, chroot real, bind mounts, docker.io, ufw y systemd.", color = c.tx2, style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = onRequestRoot,
-                            colors = ButtonDefaults.buttonColors(containerColor = BkAmber),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Solicitar su") }
-                        OutlinedButton(onClick = onRevokeRoot, enabled = caps.rootGranted, modifier = Modifier.weight(1f)) {
-                            Text("Revocar root")
+                            colors = ButtonDefaults.buttonColors(containerColor = BkAmber)
+                        ) { Text("Solicitar su", maxLines = 1, softWrap = false) }
+                        OutlinedButton(onClick = onRevokeRoot, enabled = caps.rootGranted) {
+                            Text("Revocar root", maxLines = 1, softWrap = false)
                         }
                     }
                 }

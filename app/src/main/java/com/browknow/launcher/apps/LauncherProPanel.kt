@@ -8,18 +8,22 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoMode
@@ -63,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -271,22 +276,21 @@ fun LauncherProPanel(
                             )
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
                                 LauncherProStore.saveHomeAppOrder(ctx, emptyList())
                                 LauncherProStore.saveDockAppOrder(ctx, emptyList())
                                 onToast("Orden de iconos restablecido.", "ok")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Reset orden", maxLines = 1) }
+                            }
+                        ) { Text("Reset orden", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
                             onClick = {
                                 LauncherProStore.clearTerminalHistory(ctx)
                                 onToast("Historial de terminal borrado.", "ok")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Limpiar hist.", maxLines = 1) }
+                            }
+                        ) { Text("Limpiar hist.", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
@@ -410,9 +414,10 @@ fun LauncherProPanel(
                         Text("Compartir carpeta por Wi-Fi (HTTP)", color = c.tx, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         StatusPill(if (httpRunning) "ON" else "OFF", if (httpRunning) BkAndroid else BkAmber, compact = true)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("downloads" to "Descargas", "docs" to "Documentos", "linux" to "Linux /root").forEach { (id, lbl) ->
-                            FilterChip(selected = shareChoice == id, onClick = { shareChoice = id }, label = { Text(lbl, maxLines = 1) })
+                            FilterChip(selected = shareChoice == id, onClick = { shareChoice = id }, label = { Text(lbl, maxLines = 1, softWrap = false) })
                         }
                     }
                     OutlinedTextField(
@@ -423,7 +428,8 @@ fun LauncherProPanel(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(httpStatus, color = if (httpRunning) BkAndroid else c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
                                 if (httpRunning) {
@@ -446,11 +452,11 @@ fun LauncherProPanel(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = if (httpRunning) BkRed else BkAndroid),
-                            modifier = Modifier.weight(1f).testTag("http_share_toggle")
+                            modifier = Modifier.testTag("http_share_toggle")
                         ) {
                             Icon(if (httpRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (httpRunning) "Detener" else "Iniciar")
+                            Text(if (httpRunning) "Detener" else "Iniciar", maxLines = 1, softWrap = false)
                         }
                         if (httpUrl != null) {
                             OutlinedButton(
@@ -458,12 +464,11 @@ fun LauncherProPanel(
                                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("http_share_url", httpUrl))
                                     onToast("URL copiada: $httpUrl", "ok")
-                                },
-                                modifier = Modifier.weight(1f)
+                                }
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Copiar URL")
+                                Text("Copiar URL", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -601,18 +606,19 @@ fun LauncherProPanel(
                     } else {
                         Text("Huella: ${info.fingerprintSha256}", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                         Text(info.publicKeyLine, color = c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
                                 onClick = {
                                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     cm.setPrimaryClip(ClipData.newPlainText("ssh_public_key", info.publicKeyLine))
                                     onToast("Clave pública copiada.", "ok")
                                 },
-                                modifier = Modifier.weight(1f).testTag("ssh_key_copy_pub_btn")
+                                modifier = Modifier.testTag("ssh_key_copy_pub_btn")
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Copiar pública", maxLines = 1)
+                                Text("Copiar pública", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -623,11 +629,11 @@ fun LauncherProPanel(
                                     }
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = BkRed),
-                                modifier = Modifier.weight(1f).testTag("ssh_key_delete_btn")
+                                modifier = Modifier.testTag("ssh_key_delete_btn")
                             ) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Eliminar", maxLines = 1)
+                                Text("Eliminar", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -647,7 +653,8 @@ fun LauncherProPanel(
                     value = wsName,
                     onValueChange = { wsName = it },
                     label = { Text("Nombre (ej: Estudio, Viaje)") },
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().imePadding()
                 )
             },
             confirmButton = {
@@ -690,12 +697,12 @@ fun LauncherProPanel(
             onDismissRequest = { showAddScript = false },
             title = { Text("Nuevo script de automatización") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true)
-                    OutlinedTextField(value = cmd, onValueChange = { cmd = it }, label = { Text("Comando Linux") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = cmd, onValueChange = { cmd = it }, label = { Text("Comando Linux") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         StartupScriptTrigger.entries.forEach { tr ->
-                            FilterChip(selected = trigger == tr, onClick = { trigger = tr }, label = { Text(tr.label) })
+                            FilterChip(selected = trigger == tr, onClick = { trigger = tr }, label = { Text(tr.label, maxLines = 1, softWrap = false) })
                         }
                     }
                 }
@@ -730,10 +737,10 @@ fun LauncherProPanel(
             onDismissRequest = { showAddTunnel = false },
             title = { Text("Nuevo túnel SSH") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nombre") }, singleLine = true)
-                    OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("Usuario") }, singleLine = true)
-                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host remoto") }, singleLine = true)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("Usuario") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host remoto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = localPort, onValueChange = { localPort = it.filter(Char::isDigit).take(5) }, label = { Text("Local") }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(value = remotePort, onValueChange = { remotePort = it.filter(Char::isDigit).take(5) }, label = { Text("Remoto") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -756,9 +763,9 @@ fun LauncherProPanel(
                         LauncherProStore.saveSshTunnels(ctx, updated)
                         showAddTunnel = false
                     }
-                ) { Text("Guardar") }
+                ) { Text("Guardar", maxLines = 1, softWrap = false) }
             },
-            dismissButton = { TextButton(onClick = { showAddTunnel = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showAddTunnel = false }) { Text("Cancelar", maxLines = 1, softWrap = false) } }
         )
     }
 
@@ -772,13 +779,14 @@ fun LauncherProPanel(
             onDismissRequest = { showAddMacro = false },
             title = { Text("Nueva macro VNC") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Etiqueta (ej: Ctrl+W)") }, singleLine = true)
-                    OutlinedTextField(value = keyChar, onValueChange = { keyChar = it.take(1) }, label = { Text("Tecla (1 carácter)") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = useCtrl, onClick = { useCtrl = !useCtrl }, label = { Text("Ctrl") })
-                        FilterChip(selected = useAlt, onClick = { useAlt = !useAlt }, label = { Text("Alt") })
-                        FilterChip(selected = useShift, onClick = { useShift = !useShift }, label = { Text("Shift") })
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Etiqueta (ej: Ctrl+W)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = keyChar, onValueChange = { keyChar = it.take(1) }, label = { Text("Tecla (1 carácter)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(selected = useCtrl, onClick = { useCtrl = !useCtrl }, label = { Text("Ctrl", maxLines = 1, softWrap = false) })
+                        FilterChip(selected = useAlt, onClick = { useAlt = !useAlt }, label = { Text("Alt", maxLines = 1, softWrap = false) })
+                        FilterChip(selected = useShift, onClick = { useShift = !useShift }, label = { Text("Shift", maxLines = 1, softWrap = false) })
                     }
                 }
             },

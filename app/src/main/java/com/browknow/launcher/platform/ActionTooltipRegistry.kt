@@ -264,6 +264,16 @@ object ActionTooltipRegistry {
         // Widgets & Onboarding
         "agregar widget" to ("Abre el selector de widgets instalados de Android y atajos Linux/VNC." to "Opens the picker for installed Android app widgets and Linux/VNC shortcuts."),
         "añadir widget" to ("Abre el selector de widgets instalados de Android y atajos Linux/VNC." to "Opens the picker for installed Android app widgets and Linux/VNC shortcuts."),
+        "añadir widget de app" to ("Abre el selector de widgets instalados del sistema Android." to "Opens the picker for installed Android app widgets."),
+        "añadir atajo linux / vnc" to ("Crea un acceso directo a un comando Linux o perfil de escritorio VNC." to "Creates a shortcut for a Linux command or VNC desktop profile."),
+        "añadir atajo linux/vnc" to ("Crea un acceso directo a un comando Linux o perfil de escritorio VNC." to "Creates a shortcut for a Linux command or VNC desktop profile."),
+        "configurar widgets" to ("Abre el configurador de widgets para habilitar, ordenar o mover tarjetas." to "Opens widget configurator to enable, reorder, or relocate widgets."),
+        "renombrar pantalla" to ("Cambia el nombre de esta pantalla del Inicio." to "Changes the label of this Home screen page."),
+        "administrar pantallas" to ("Abre el diálogo para reordenar, añadir o renombrar pantallas." to "Opens the dialog to reorder, add, or rename Home screen pages."),
+        "eliminar pantalla" to ("Elimina esta pantalla adicional del Inicio y reubica sus widgets en Principal." to "Removes this extra Home page and relocates its widgets to Home."),
+        "1/2 ancho" to ("Cambia el widget a media columna para agruparlo junto a otro." to "Changes widget to half-width to sit alongside another widget."),
+        "1/1 completo" to ("Expande el widget al ancho completo de la pantalla." to "Expands the widget to occupy the full screen width."),
+        "ocultar" to ("Oculta este widget del Inicio sin borrar su configuración." to "Hides this widget from the Home screen without losing its setup."),
         "crear nueva pantalla en inicio" to ("Añade una página adicional al escritorio Home para organizar apps y widgets." to "Creates an extra Home screen page for organizing apps and widgets."),
         "omitir guía" to ("Cierra el asistente inicial y entra directamente al launcher." to "Skips the setup wizard and enters the launcher immediately."),
         "entrar a browknow" to ("Completa la configuración inicial y abre tu escritorio BrowKnow." to "Completes onboarding and opens your BrowKnow desktop.")

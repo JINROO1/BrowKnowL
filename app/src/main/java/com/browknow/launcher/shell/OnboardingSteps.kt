@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.bridge.AccentPreset
 import com.browknow.launcher.bridge.Engine
@@ -117,17 +118,18 @@ fun OnboardingPermissionsStep(
                         color = c.tx2,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { onRequestRuntimePerms() },
                             colors = ButtonDefaults.buttonColors(containerColor = BkCyan, contentColor = BkInk),
-                            modifier = Modifier.weight(1f).testTag("onboard_req_runtime")
-                        ) { Text("Pedir estándar") }
+                            modifier = Modifier.testTag("onboard_req_runtime")
+                        ) { Text("Pedir estándar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         if (nextMissing != null) {
                             OutlinedButton(
                                 onClick = { openIntent(nextMissing) },
-                                modifier = Modifier.weight(1f).testTag("onboard_next_perm")
-                            ) { Text("Siguiente") }
+                                modifier = Modifier.testTag("onboard_next_perm")
+                            ) { Text("Siguiente", maxLines = 1, softWrap = false) }
                         }
                     }
                 }
@@ -278,14 +280,15 @@ fun OnboardingEngineStep(
                         color = c.tx2,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = onTryRealRoot,
                             colors = ButtonDefaults.buttonColors(containerColor = BkAmber, contentColor = BkInk),
-                            modifier = Modifier.weight(1f).testTag("onboard_check_root")
-                        ) { Text("Verificar su real") }
+                            modifier = Modifier.testTag("onboard_check_root")
+                        ) { Text("Verificar su real", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         if (caps.rootGranted) {
-                            OutlinedButton(onClick = onRevokeRoot) { Text("Revocar") }
+                            OutlinedButton(onClick = onRevokeRoot) { Text("Revocar", maxLines = 1, softWrap = false) }
                         }
                     }
                 }
@@ -322,24 +325,23 @@ fun OnboardingEngineStep(
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (dev?.shizukuInstalled == true) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onOpenShizukuApp, modifier = Modifier.weight(1f)) {
-                                Text("Abrir app")
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onOpenShizukuApp) {
+                                Text("Abrir app", maxLines = 1, softWrap = false)
                             }
                             if (!caps.shizukuRunning) {
                                 Button(
                                     onClick = { onShizukuStart(if (caps.rootPresent) ShizukuMode.ROOT else ShizukuMode.ADB) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk),
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Iniciar") }
+                                    colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk)
+                                ) { Text("Iniciar", maxLines = 1, softWrap = false) }
                             } else if (!caps.shizukuBound) {
                                 Button(
                                     onClick = onShizukuBind,
-                                    colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk),
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Vincular") }
+                                    colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk)
+                                ) { Text("Vincular", maxLines = 1, softWrap = false) }
                             } else {
-                                OutlinedButton(onClick = onShizukuStop, modifier = Modifier.weight(1f)) { Text("Detener") }
+                                OutlinedButton(onClick = onShizukuStop) { Text("Detener", maxLines = 1, softWrap = false) }
                             }
                         }
                     }
@@ -428,7 +430,8 @@ fun OnboardingEngineStep(
                         color = c.tx2,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = {
                                 onSetRroStatusMsg(
@@ -438,12 +441,12 @@ fun OnboardingEngineStep(
                                 )
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk),
-                            modifier = Modifier.weight(1f).testTag("onboard_rro_install")
-                        ) { Text("Instalar (Root)") }
+                            modifier = Modifier.testTag("onboard_rro_install")
+                        ) { Text("Instalar (Root)", maxLines = 1, softWrap = false) }
                         OutlinedButton(
                             onClick = onExportRroZip,
-                            modifier = Modifier.weight(1f).testTag("onboard_rro_export")
-                        ) { Text("Exportar ZIP") }
+                            modifier = Modifier.testTag("onboard_rro_export")
+                        ) { Text("Exportar ZIP", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
                     if (rroStatusMsg.isNotEmpty()) {
                         Text(rroStatusMsg, color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
@@ -500,20 +503,20 @@ fun OnboardingLinuxStep(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = onPickRootfsArchive,
-                            enabled = !install.isBusy,
-                            modifier = Modifier.weight(1f)
+                            enabled = !install.isBusy
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Importar")
+                            Text("Importar", maxLines = 1, softWrap = false)
                         }
-                        OutlinedButton(onClick = onTestProot, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = onTestProot) {
                             Icon(Icons.Rounded.Terminal, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Probar proot")
+                            Text("Probar proot", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (state.realDevice?.rootfsInstalled == true && !install.isBusy) {
@@ -586,19 +589,25 @@ fun OnboardingLinuxStep(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = { selected?.let(onDownloadDistro) },
                     enabled = selected != null && !install.isBusy,
                     colors = ButtonDefaults.buttonColors(containerColor = BkAndroid, contentColor = BkInk),
-                    modifier = Modifier.weight(1f).testTag("onboard_download_distro")
+                    modifier = Modifier.testTag("onboard_download_distro")
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (selected != null) "Descargar ${selected.release}" else "Descargar")
+                    Text(
+                        if (selected != null) "Descargar ${selected.release}" else "Descargar",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (install.isBusy) {
-                    OutlinedButton(onClick = onCancelDistro) { Text("Cancelar") }
+                    OutlinedButton(onClick = onCancelDistro) { Text("Cancelar", maxLines = 1, softWrap = false) }
                 }
             }
         }

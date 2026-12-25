@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -126,17 +128,21 @@ fun GalleryApp(state: LauncherUiState, onDelete: (String) -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("Fotos", "Capturas", "Videos").forEachIndexed { idx, label ->
-                FilterChip(
-                    selected = filterTab == idx,
-                    onClick = { filterTab = idx },
-                    label = { Text(label) }
-                )
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Fotos", "Capturas", "Videos").forEachIndexed { idx, label ->
+                    FilterChip(
+                        selected = filterTab == idx,
+                        onClick = { filterTab = idx },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
             }
-            Spacer(modifier = Modifier.weight(1f))
             IconButton(onClick = { reloadKey++ }) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Recargar galería", tint = c.tx2)
             }

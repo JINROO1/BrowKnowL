@@ -27,15 +27,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +78,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.R
 import com.browknow.launcher.bridge.AccentPreset
@@ -233,8 +236,8 @@ fun OnboardingWelcomeOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top progress header (hidden on hero splash step 0 for clean first impression)
@@ -397,7 +400,7 @@ fun OnboardingWelcomeOverlay(
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Atrás")
+                                Text("Atrás", maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = {
@@ -415,7 +418,10 @@ fun OnboardingWelcomeOverlay(
                             ) {
                                 Text(
                                     if (step == ONBOARDING_STEPS.lastIndex) "Entrar a BrowKnow" else "Siguiente",
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(

@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -223,29 +225,31 @@ fun NotesApp(
             if (exportStatus.isNotEmpty()) {
                 Text(exportStatus, color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     val res = PublicMediaStore.saveDocument(ctx, "${title.ifBlank { "nota" }}.md", "# $title\n\n$body\n", "text/markdown")
                     exportStatus = if (res.ok) "Exportada: ${res.displayPath}" else (res.error ?: "Error")
-                }, modifier = Modifier.weight(1f)) {
+                }) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Documents")
+                    Text("Documents", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(onClick = {
                     PublicMediaStore.shareText(ctx, title.ifBlank { "Nota BrowKnow" }, body)
-                }, modifier = Modifier.weight(1f)) {
+                }) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Compartir")
+                    Text("Compartir", maxLines = 1, softWrap = false)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editorOpen = false; exportStatus = "" }, modifier = Modifier.weight(1f)) { Text("Volver") }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { editorOpen = false; exportStatus = "" }) { Text("Volver", maxLines = 1, softWrap = false) }
                 Button(onClick = {
                     onSave(editingId, title, body)
                     editorOpen = false; exportStatus = ""
-                }, modifier = Modifier.weight(1f)) { Text("Guardar") }
+                }) { Text("Guardar", maxLines = 1, softWrap = false) }
             }
         }
     } else {
@@ -316,7 +320,8 @@ fun MessagesApp(
                 Text("Teléfono y Mensajería", color = c.tx, style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Número de teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Mensaje SMS") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
                         onClick = {
                             runCatching {
@@ -326,12 +331,11 @@ fun MessagesApp(
                                 }
                                 ctx.startActivity(intent)
                             }
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("SMS")
+                        Text("SMS", maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = {
@@ -341,12 +345,11 @@ fun MessagesApp(
                                 }
                                 ctx.startActivity(intent)
                             }
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     ) {
                         Icon(Icons.Rounded.Call, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Llamar")
+                        Text("Llamar", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -442,34 +445,48 @@ fun BrowserApp(state: LauncherUiState, onSelectPage: (Int) -> Unit) {
             }) { Icon(Icons.Rounded.Add, contentDescription = "Nueva pestaña", tint = BkAndroid) }
         }
 
-        // Address bar
-        Row(
-            modifier = Modifier.fillMaxWidth().background(c.s1).padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { if (webViewRef?.canGoBack() == true) webViewRef?.goBack() }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Atrás", tint = c.tx2)
+        // Address bar + nav controls
+        Column(modifier = Modifier.fillMaxWidth().background(c.s1)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    singleLine = true,
+                    placeholder = { Text("URL o buscar...") },
+                    textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily, color = c.tx),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { loadNormalized(urlInput) }),
+                    trailingIcon = {
+                        IconButton(onClick = { loadNormalized(urlInput) }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Cargar", tint = c.accent)
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
-            IconButton(onClick = { if (webViewRef?.canGoForward() == true) webViewRef?.goForward() }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Adelante", tint = c.tx2)
-            }
-            OutlinedTextField(
-                value = urlInput,
-                onValueChange = { urlInput = it },
-                singleLine = true,
-                placeholder = { Text("URL o buscar...") },
-                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily, color = c.tx),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { loadNormalized(urlInput) }),
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = { loadNormalized(urlInput) }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Cargar", tint = c.accent)
-            }
-            IconButton(onClick = {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizeUrl(urlInput))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }) {
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Abrir en navegador externo", tint = c.tx2)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(onClick = { if (webViewRef?.canGoBack() == true) webViewRef?.goBack() }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Atrás", tint = c.tx2)
+                }
+                IconButton(onClick = { if (webViewRef?.canGoForward() == true) webViewRef?.goForward() }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Adelante", tint = c.tx2)
+                }
+                IconButton(onClick = { loadNormalized(urlInput) }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Recargar página", tint = c.accent)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizeUrl(urlInput))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Abrir en navegador externo", tint = c.tx2)
+                }
             }
         }
         if (progress in 1..99) {
@@ -533,9 +550,10 @@ fun ClockApp(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Reloj / Cronómetro") })
-                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Temporizador") })
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Reloj / Cronómetro", maxLines = 1, softWrap = false) })
+                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Temporizador", maxLines = 1, softWrap = false) })
             }
         }
         if (tab == 0) {
@@ -553,12 +571,13 @@ fun ClockApp(
                     Column(modifier = Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Cronómetro", color = c.tx3, style = MaterialTheme.typography.labelMedium)
                         Text("%02d:%02d.%d".format(min, sec % 60L, ds), color = c.accent, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.displayMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = onToggleStopwatch, colors = ButtonDefaults.buttonColors(containerColor = if (state.stopwatchRunning) BkDebian else BkAndroid)) {
-                                Text(if (state.stopwatchRunning) "Pausar" else "Iniciar")
+                                Text(if (state.stopwatchRunning) "Pausar" else "Iniciar", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = onLap, enabled = state.stopwatchRunning) { Text("Vuelta") }
-                            OutlinedButton(onClick = onReset) { Text("Cero") }
+                            OutlinedButton(onClick = onLap, enabled = state.stopwatchRunning) { Text("Vuelta", maxLines = 1, softWrap = false) }
+                            OutlinedButton(onClick = onReset) { Text("Cero", maxLines = 1, softWrap = false) }
                         }
                     }
                 }
@@ -576,16 +595,18 @@ fun ClockApp(
                     Column(modifier = Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Temporizador", color = c.tx3, style = MaterialTheme.typography.labelMedium)
                         Text("%02d:%02d:%02d".format(hh, mm, ss), color = if (timerSec == 0L) BkAmber else c.accent, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.displayMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("1m" to 60L, "5m" to 300L, "10m" to 600L, "30m" to 1800L).forEach { (lbl, s) ->
-                                OutlinedButton(onClick = { timerRunning = false; timerSec = s }) { Text(lbl) }
+                                OutlinedButton(onClick = { timerRunning = false; timerSec = s }) { Text(lbl, maxLines = 1, softWrap = false) }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = { if (timerSec > 0) timerRunning = !timerRunning }) {
-                                Text(if (timerRunning) "Pausar" else "Iniciar")
+                                Text(if (timerRunning) "Pausar" else "Iniciar", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = { timerRunning = false; timerSec = 0L }) { Text("Cero") }
+                            OutlinedButton(onClick = { timerRunning = false; timerSec = 0L }) { Text("Cero", maxLines = 1, softWrap = false) }
                         }
                     }
                 }

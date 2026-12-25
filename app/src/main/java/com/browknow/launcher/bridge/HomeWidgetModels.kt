@@ -22,7 +22,8 @@ data class HomeWidgetConfig(
     val id: String,
     val type: HomeWidgetType,
     val enabled: Boolean = true,
-    val halfWidth: Boolean = type.defaultHalf
+    val halfWidth: Boolean = type.defaultHalf,
+    val pageId: String = "page_0"
 )
 
 object DefaultWidgets {

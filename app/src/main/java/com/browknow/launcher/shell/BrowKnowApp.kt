@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -74,6 +78,7 @@ import com.browknow.launcher.layout.computeAdaptiveMetrics
 import com.browknow.launcher.platform.AndroidSystemBridge
 import com.browknow.launcher.platform.AppI18n
 import com.browknow.launcher.platform.BiometricHelper
+import com.browknow.launcher.platform.LauncherExpansionStore
 import com.browknow.launcher.platform.LocalResolvedLanguage
 import com.browknow.launcher.platform.PermissionAudit
 import com.browknow.launcher.state.LauncherUiState
@@ -108,6 +113,8 @@ import com.browknow.launcher.state.lapStopwatch
 import com.browknow.launcher.state.launchDeviceApp
 import com.browknow.launcher.state.markThreadRead
 import com.browknow.launcher.state.moveWidget
+import com.browknow.launcher.state.moveWidgetToPage
+import com.browknow.launcher.state.reorderWidgets
 import com.browknow.launcher.state.navigateRealFs
 import com.browknow.launcher.state.newTerminalSession
 import com.browknow.launcher.state.openDeviceAppInfo
@@ -328,8 +335,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .statusBarsPadding()
-                                    .navigationBarsPadding()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing)
                             ) {
                                 StatusBar(
                                     state = state,
@@ -392,11 +398,14 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                 )
                             }
                             AnimatedVisibility(visible = state.widgetConfigOpen, enter = fadeIn(), exit = fadeOut()) {
+                                val pages = remember(state.widgetConfigOpen) { LauncherExpansionStore.loadPages(ctx) }
                                 WidgetConfiguratorOverlay(
                                     widgets = state.widgets,
+                                    pages = pages,
                                     onToggleEnabled = vm::toggleWidgetEnabled,
                                     onToggleSpan = vm::toggleWidgetSpan,
                                     onMove = vm::moveWidget,
+                                    onMoveToPage = vm::moveWidgetToPage,
                                     onReset = vm::resetWidgets,
                                     onClose = { vm.setWidgetConfigOpen(false) }
                                 )
@@ -670,6 +679,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .statusBarsPadding()
+                                    .displayCutoutPadding()
                                     .padding(top = 52.dp)
                             )
                         }
@@ -714,7 +724,12 @@ private fun WorkspaceContent(
             onRenameFolder = vm::renameHomeFolder,
             onDeleteFolder = vm::deleteHomeFolder,
             onToggleInternalInFolder = vm::toggleInternalAppInFolder,
-            onToggleDeviceInFolder = vm::toggleDeviceAppInFolder
+            onToggleDeviceInFolder = vm::toggleDeviceAppInFolder,
+            onMoveWidgetToPage = vm::moveWidgetToPage,
+            onReorderWidget = vm::reorderWidgets,
+            onToggleWidgetSpan = vm::toggleWidgetSpan,
+            onDisableWidget = { wid -> vm.toggleWidgetEnabled(wid, false) },
+            onToast = { msg -> vm.showToast(msg, "info") }
         )
         secondary != null -> {
             val isVertical = m.posture == BkPosture.PORTRAIT

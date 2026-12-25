@@ -214,6 +214,7 @@ class LauncherPersistence(context: Context) {
                     put("type", it.type.name)
                     put("enabled", it.enabled)
                     put("halfWidth", it.halfWidth)
+                    put("pageId", it.pageId)
                 })
             }
             prefs.edit().putString("bk3.widgets", arr.toString()).apply()
@@ -231,7 +232,8 @@ class LauncherPersistence(context: Context) {
                     id = o.getString("id"),
                     type = type,
                     enabled = o.optBoolean("enabled", true),
-                    halfWidth = o.optBoolean("halfWidth", type.defaultHalf)
+                    halfWidth = o.optBoolean("halfWidth", type.defaultHalf),
+                    pageId = o.optString("pageId").ifBlank { "page_0" }
                 )
             }.ifEmpty { null }
         }.getOrNull()

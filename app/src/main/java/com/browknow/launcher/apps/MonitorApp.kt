@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
@@ -70,11 +71,16 @@ fun MonitorApp(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusPill("Bat ${"%.1f".format(latest?.tempC ?: 36.2f)}°C", BkAmber, compact = true)
-                FilterChip(selected = state.telemetryIntervalMs == 500L, onClick = { onSetInterval(500L) }, label = { Text("0.5s") })
-                FilterChip(selected = state.telemetryIntervalMs == 1000L, onClick = { onSetInterval(1000L) }, label = { Text("1s") })
-                Spacer(modifier = Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusPill("Bat ${"%.1f".format(latest?.tempC ?: 36.2f)}°C", BkAmber, compact = true)
+                    FilterChip(selected = state.telemetryIntervalMs == 500L, onClick = { onSetInterval(500L) }, label = { Text("0.5s", maxLines = 1, softWrap = false) })
+                    FilterChip(selected = state.telemetryIntervalMs == 1000L, onClick = { onSetInterval(1000L) }, label = { Text("1s", maxLines = 1, softWrap = false) })
+                }
                 IconButton(onClick = onRefreshMonitor, modifier = Modifier.testTag("monitor_refresh_button")) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar procesos y sensores", tint = BkCyan)
                 }
@@ -101,9 +107,9 @@ fun MonitorApp(
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Carga · ${state.realDevice?.cpuCores ?: 4} núcleos (Android)", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                        Text("${latest?.cpuCores?.firstOrNull()?.toInt() ?: 0}%", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Carga · ${state.realDevice?.cpuCores ?: 4} núcleos (Android)", color = c.tx, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${latest?.cpuCores?.firstOrNull()?.toInt() ?: 0}%", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
                         if (history.size < 2) return@Canvas
@@ -138,9 +144,9 @@ fun MonitorApp(
             val totalGb = ((latest?.ramTotalMb ?: state.realDevice?.ramTotalMb ?: 8192f) / 1024f)
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("RAM real (${"%.1f".format(totalGb)} GB)", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                        Text("${latest?.ramUsedMb?.toInt() ?: 0} MB", color = BkShizuku, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("RAM real (${"%.1f".format(totalGb)} GB)", color = c.tx, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${latest?.ramUsedMb?.toInt() ?: 0} MB", color = BkShizuku, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     Canvas(modifier = Modifier.fillMaxWidth().height(72.dp)) {
                         if (history.size < 2) return@Canvas
@@ -172,9 +178,9 @@ fun MonitorApp(
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Red real (↓ / ↑ KB/s)", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                        Text("↓${latest?.netDownKbps?.toInt() ?: 0}  ↑${latest?.netUpKbps?.toInt() ?: 0}", color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Red real (↓ / ↑ KB/s)", color = c.tx, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("↓${latest?.netDownKbps?.toInt() ?: 0}  ↑${latest?.netUpKbps?.toInt() ?: 0}", color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                     }
                     Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
                         if (history.size < 2) return@Canvas

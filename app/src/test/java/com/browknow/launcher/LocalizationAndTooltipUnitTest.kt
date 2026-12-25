@@ -79,6 +79,14 @@ class LocalizationAndTooltipUnitTest {
         // Segment fallback separated by " · "
         val segmented = AppTranslations.translate("Escritorio Linux · Sistema", ResolvedLanguage.EN)
         assertEquals("Linux Desktop · System", segmented)
+
+        // Relocation & Home page management strings
+        assertEquals("1/2 width", AppTranslations.translate("1/2 ancho", ResolvedLanguage.EN))
+        assertEquals("1/1 full", AppTranslations.translate("1/1 completo", ResolvedLanguage.EN))
+        assertEquals("Rename page", AppTranslations.translate("Renombrar pantalla", ResolvedLanguage.EN))
+        assertEquals("Manage pages", AppTranslations.translate("Administrar pantallas", ResolvedLanguage.EN))
+        assertEquals("Move: Widgets", AppTranslations.translate("Mover: Widgets", ResolvedLanguage.EN))
+        assertEquals("Drop to move to: Widgets", AppTranslations.translate("Suelta para mover a: Widgets", ResolvedLanguage.EN))
     }
 
     @Test

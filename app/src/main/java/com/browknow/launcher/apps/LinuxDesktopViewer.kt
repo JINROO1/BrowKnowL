@@ -16,15 +16,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -219,9 +224,10 @@ fun LinuxDesktopViewer(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (isFullscreen && !fillEdgeToEdge) Modifier.statusBarsPadding().navigationBarsPadding()
+                if (isFullscreen && !fillEdgeToEdge) Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                 else Modifier
-            ),
+            )
+            .imePadding(),
         verticalArrangement = Arrangement.spacedBy(if (fillEdgeToEdge && !controlsVisible) 0.dp else 4.dp)
     ) {
         // Compact HUD bar above/integrated with live framebuffer
@@ -231,7 +237,7 @@ fun LinuxDesktopViewer(
             border = BorderStroke(1.dp, c.line.copy(alpha = 0.6f)),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (fillEdgeToEdge) Modifier.statusBarsPadding() else Modifier)
+                .then(if (fillEdgeToEdge) Modifier.statusBarsPadding().displayCutoutPadding() else Modifier)
         ) {
             Row(
                 modifier = Modifier
@@ -679,7 +685,7 @@ fun LinuxDesktopViewer(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .then(if (fillEdgeToEdge) Modifier.navigationBarsPadding() else Modifier)
+                .then(if (fillEdgeToEdge) Modifier.navigationBarsPadding().displayCutoutPadding() else Modifier)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -814,7 +820,7 @@ fun LinuxDesktopViewer(
             border = BorderStroke(1.dp, BkCyan.copy(alpha = 0.5f)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(8.dp)
         ) {
             IconButton(

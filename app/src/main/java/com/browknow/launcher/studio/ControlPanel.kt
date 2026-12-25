@@ -7,14 +7,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +86,7 @@ fun StudioControlPanel(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .width((m.widthDp * 0.88f).coerceIn(290f, 380f).dp)
                 .clickable(enabled = false) {}
                 .testTag("studio_control_panel"),
@@ -109,9 +115,10 @@ fun StudioControlPanel(
                         Surface(shape = RoundedCornerShape(16.dp), color = c.s2, border = BorderStroke(1.dp, c.line), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Versión Android simulada", color = c.tx, style = MaterialTheme.typography.titleSmall)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     ApiLevel.entries.forEach { api ->
-                                        FilterChip(selected = caps.api == api, onClick = { onUpdateCaps { it.copy(api = api) } }, label = { Text("${api.code}") })
+                                        FilterChip(selected = caps.api == api, onClick = { onUpdateCaps { it.copy(api = api) } }, label = { Text("${api.code}", maxLines = 1, softWrap = false) })
                                     }
                                 }
                             }
@@ -177,16 +184,17 @@ fun StudioControlPanel(
                         }
                     }
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onRandomize, modifier = Modifier.weight(1f)) {
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onRandomize) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Aleatorio")
+                                Text("Aleatorio", maxLines = 1, softWrap = false)
                             }
-                            OutlinedButton(onClick = onLock, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = onLock) {
                                 Icon(Icons.Rounded.Lock, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Bloquear")
+                                Text("Bloquear", maxLines = 1, softWrap = false)
                             }
                         }
                         Button(onClick = onExportJson, colors = ButtonDefaults.buttonColors(containerColor = BkAndroid), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

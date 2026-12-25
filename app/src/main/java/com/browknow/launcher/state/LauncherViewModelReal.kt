@@ -642,6 +642,34 @@ fun LauncherViewModel.moveWidget(id: String, delta: Int) {
     }
 }
 
+fun LauncherViewModel.reorderWidgets(fromId: String, toId: String) {
+    if (fromId == toId) return
+    _uiState.update { st ->
+        val list = st.widgets.toMutableList()
+        val fromIdx = list.indexOfFirst { it.id == fromId }
+        val toIdx = list.indexOfFirst { it.id == toId }
+        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+            val item = list.removeAt(fromIdx)
+            list.add(toIdx, item)
+            persistence.saveWidgets(list)
+            st.copy(widgets = list)
+        } else st
+    }
+}
+
+fun LauncherViewModel.moveWidgetToPage(id: String, targetPageId: String, targetPageTitle: String? = null) {
+    _uiState.update { st ->
+        val next = st.widgets.map {
+            if (it.id == id) it.copy(pageId = targetPageId, enabled = true) else it
+        }
+        persistence.saveWidgets(next)
+        st.copy(widgets = next)
+    }
+    if (!targetPageTitle.isNullOrBlank()) {
+        showToast("Widget movido a $targetPageTitle", "ok")
+    }
+}
+
 fun LauncherViewModel.resetWidgets() {
     val defaults = DefaultWidgets.list()
     persistence.saveWidgets(defaults)

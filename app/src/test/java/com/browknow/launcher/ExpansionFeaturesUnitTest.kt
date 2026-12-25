@@ -223,4 +223,32 @@ class ExpansionFeaturesUnitTest {
         val restored = GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
         assertEquals(String(original, Charsets.UTF_8), String(restored, Charsets.UTF_8))
     }
+
+    @Test
+    fun homeWidgetPageIdPersistenceRoundTripsAndPreservesDefaults() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val persistence = com.browknow.launcher.state.LauncherPersistence(ctx)
+        val widgets = listOf(
+            com.browknow.launcher.bridge.HomeWidgetConfig(
+                id = "w1",
+                type = com.browknow.launcher.bridge.HomeWidgetType.CLOCK_SEARCH,
+                enabled = true,
+                halfWidth = false,
+                pageId = "page_0"
+            ),
+            com.browknow.launcher.bridge.HomeWidgetConfig(
+                id = "w2",
+                type = com.browknow.launcher.bridge.HomeWidgetType.CORE_ENGINE,
+                enabled = true,
+                halfWidth = true,
+                pageId = "page_widgets"
+            )
+        )
+        persistence.saveWidgets(widgets)
+        val loaded = persistence.loadWidgets()
+        assertEquals(2, loaded?.size ?: 0)
+        assertEquals("page_0", loaded?.get(0)?.pageId ?: "")
+        assertEquals("page_widgets", loaded?.get(1)?.pageId ?: "")
+        assertTrue(loaded?.get(1)?.halfWidth == true)
+    }
 }

@@ -280,6 +280,24 @@ object AppTranslationsCatalog {
         "No se pudo enlazar el widget en este dispositivo." to "Could not bind widget on this device.",
         "No se pudo reservar ID de widget del sistema." to "Could not allocate system widget ID.",
         "Activa, ordena o cambia el ancho (Completo / Mitad)" to "Toggle, reorder, or resize width (Full / Half)",
+        "1/2 ancho" to "1/2 width",
+        "1/1 completo" to "1/1 full",
+        "Ocultar" to "Hide",
+        "Renombrar pantalla" to "Rename page",
+        "Administrar pantallas" to "Manage pages",
+        "Eliminar pantalla" to "Delete page",
+        "Añadir atajo Linux / VNC" to "Add Linux / VNC shortcut",
+        "Añadir atajo Linux/VNC" to "Add Linux/VNC shortcut",
+        "Arrastra para reordenar o al borde izq./der. para cambiar de pantalla" to
+            "Drag to reorder or drag to left/right edge to switch pages",
+        "Arrastra para reordenar o al borde izq./der. para mover de pantalla" to
+            "Drag to reorder or drag to left/right edge to move pages",
+        "Arrastra arriba o abajo para reordenar este widget" to
+            "Drag up or down to reorder this widget",
+        "Activa, ordena o cambia de pantalla cada widget (o mantén pulsado en Inicio para arrastrar)" to
+            "Enable, reorder, or move widgets across pages (or long-press on Home to drag)",
+        "Modo ordenar: arrastra un icono o usa ← →" to
+            "Reorder mode: drag an icon or use ← →",
         "Almacén real" to "Real storage",
         "Imagen personalizada activa" to "Custom image active",
         "Biometría" to "Biometrics",
@@ -1214,6 +1232,15 @@ object AppTranslationsCatalog {
         },
         Regex("""^pageSize=(\d+) KB · (alineado|NO alineado)$""") to { m ->
             "pageSize=${m.groupValues[1]} KB · ${if (m.groupValues[2] == "alineado") "aligned" else "NOT aligned"}"
+        },
+        Regex("""^Mover: (.+)$""") to { m ->
+            "Move: ${AppTranslations.translate(m.groupValues[1], ResolvedLanguage.EN)}"
+        },
+        Regex("""^Suelta para mover a: (.+)$""") to { m ->
+            "Drop to move to: ${AppTranslations.translate(m.groupValues[1], ResolvedLanguage.EN)}"
+        },
+        Regex("""^Arrastrar widget (.+)$""") to { m ->
+            "Drag widget ${m.groupValues[1]}"
         }
     )
 }

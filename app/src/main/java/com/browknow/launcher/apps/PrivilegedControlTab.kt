@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -59,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
@@ -280,7 +283,7 @@ fun PrivilegedControlTab(
                                 OutlinedTextField(value = customW, onValueChange = { customW = it.filter(Char::isDigit).take(4) }, label = { Text("Ancho") }, singleLine = true, modifier = Modifier.weight(1f))
                                 OutlinedTextField(value = customH, onValueChange = { customH = it.filter(Char::isDigit).take(4) }, label = { Text("Alto") }, singleLine = true, modifier = Modifier.weight(1f))
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = {
                                         val w = customW.toIntOrNull()
@@ -291,18 +294,16 @@ fun PrivilegedControlTab(
                                                 onFeedback(msg, ok)
                                             }
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Aplicar tamaño") }
+                                    }
+                                ) { Text("Aplicar tamaño", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 OutlinedButton(
                                     onClick = {
                                         scope.launch {
                                             val (ok, msg) = withContext(Dispatchers.IO) { PrivilegedDeviceController.setResolution(null, null, rootGranted) }
                                             onFeedback(msg, ok)
                                         }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Reset size") }
+                                    }
+                                ) { Text("Reset size", maxLines = 1, softWrap = false) }
                             }
 
                             Text("Escala de fuente: ${"%.2f".format(fontScale)}x", color = c.tx2, style = MaterialTheme.typography.labelSmall)
@@ -318,7 +319,7 @@ fun PrivilegedControlTab(
                             ) { Text("Aplicar escala de fuente") }
 
                             Text("Tasa de refresco (Hz)", color = c.tx2, style = MaterialTheme.typography.labelSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf(60 to "60", 90 to "90", 120 to "120", null to "Auto").forEach { (hz, lbl) ->
                                     OutlinedButton(
                                         onClick = {
@@ -326,9 +327,8 @@ fun PrivilegedControlTab(
                                                 val (ok, msg) = withContext(Dispatchers.IO) { PrivilegedDeviceController.setRefreshRate(ctx, hz, rootGranted) }
                                                 onFeedback(msg, ok)
                                             }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(lbl, maxLines = 1) }
+                                        }
+                                    ) { Text(lbl, maxLines = 1, softWrap = false) }
                                 }
                             }
 
@@ -638,7 +638,7 @@ fun PrivilegedControlTab(
         AlertDialog(
             onDismissRequest = { showAddProfile = false },
             title = { Text("Guardar perfil privilegiado") },
-            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre del perfil") }, singleLine = true) },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre del perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth().imePadding()) },
             confirmButton = {
                 Button(
                     enabled = name.isNotBlank(),

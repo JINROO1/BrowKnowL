@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
@@ -166,7 +167,7 @@ fun SystemBarSettingsTab(
                         color = c.tx2,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
                                 val (ok, msg) = RroModuleInstaller.installModule(ctx, rootGranted)
@@ -174,15 +175,15 @@ fun SystemBarSettingsTab(
                                 onFeedback(msg, ok)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BkShizuku, contentColor = BkInk),
-                            modifier = Modifier.weight(1f).testTag("rro_install_btn")
-                        ) { Text("Instalar (Root)") }
+                            modifier = Modifier.testTag("rro_install_btn")
+                        ) { Text("Instalar (Root)", maxLines = 1, softWrap = false) }
                         OutlinedButton(
                             onClick = { exportLauncher.launch(RroModuleInstaller.MODULE_FILENAME) },
-                            modifier = Modifier.weight(1f).testTag("rro_export_btn")
+                            modifier = Modifier.testTag("rro_export_btn")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Exportar ZIP")
+                            Text("Exportar ZIP", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -338,39 +339,36 @@ fun SystemBarSettingsTab(
                         })
                     }
                     Text("Escala de animaciones", color = c.tx2, style = MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(0f to "0x", 0.5f to "0.5x", 1f to "1x").forEach { (sc, lbl) ->
                             OutlinedButton(
                                 onClick = {
                                     val (ok, msg) = SystemUiTuner.setAnimationScale(ctx, sc, rootGranted)
                                     onFeedback(msg, ok)
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(lbl) }
+                                }
+                            ) { Text(lbl, maxLines = 1, softWrap = false) }
                         }
                     }
                     Text("Modo noche del sistema (requiere Root)", color = c.tx2, style = MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("yes" to "Oscuro", "no" to "Claro", "auto" to "Auto").forEach { (m, lbl) ->
                             OutlinedButton(
                                 onClick = {
                                     val (ok, msg) = SystemUiTuner.setNightMode(m, rootGranted)
                                     onFeedback(msg, ok)
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(lbl) }
+                                }
+                            ) { Text(lbl, maxLines = 1, softWrap = false) }
                         }
                     }
                     Text("Densidad de pantalla / DPI (requiere Root)", color = c.tx2, style = MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(360 to "360", 400 to "400", 440 to "440", null to "Reset").forEach { (dpi, lbl) ->
                             OutlinedButton(
                                 onClick = {
                                     val (ok, msg) = SystemUiTuner.setDisplayDensity(dpi, rootGranted)
                                     onFeedback(msg, ok)
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(lbl) }
+                                }
+                            ) { Text(lbl, maxLines = 1, softWrap = false) }
                         }
                     }
                 }

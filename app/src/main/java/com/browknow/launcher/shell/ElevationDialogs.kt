@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,11 +63,15 @@ fun ElevationDialogs(
     state.elevationModalPkg?.let { pkg: DebianPkg ->
         AlertDialog(
             onDismissRequest = onDismissElevation,
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Se requiere elevación · ${pkg.name}", color = c.tx) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         "Este paquete tiene requisito need=${pkg.need} (${if (pkg.need == 2) "chroot + uid 0" else "chroot"}). Tras elevar y migrar se instalará automáticamente.",
                         color = c.tx2,
@@ -198,11 +203,15 @@ fun ElevationDialogs(
 
         AlertDialog(
             onDismissRequest = onDismissContext,
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             shape = RoundedCornerShape(24.dp),
             title = { Text(app.title, color = c.tx, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(app.description, color = c.tx2, style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { onContextOpen(app) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir") }
                     OutlinedButton(onClick = { onContextSplit(app) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir en pantalla dividida") }

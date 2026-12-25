@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.StatusPill
@@ -238,7 +241,8 @@ fun LauncherExtrasPanel(
                         Text("Cuadrícula e iconos", color = c.tx, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                     Text("Columnas en pantalla principal", color = c.tx2, style = MaterialTheme.typography.labelSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         (3..6).forEach { col ->
                             FilterChip(
                                 selected = grid.columns == col,
@@ -246,7 +250,7 @@ fun LauncherExtrasPanel(
                                     grid = grid.copy(columns = col)
                                     LauncherExpansionStore.saveGrid(ctx, grid)
                                 },
-                                label = { Text("$col") },
+                                label = { Text("$col", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("grid_col_$col")
                             )
                         }
@@ -332,22 +336,23 @@ fun LauncherExtrasPanel(
                         Text("Respaldo del launcher (JSON)", color = c.tx, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                     Text("Guarda pantallas, gestos, cuadrícula, atajos, snippets y perfiles VNC (sin contraseñas).", color = c.tx2, style = MaterialTheme.typography.bodySmall)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = { exportJsonLauncher.launch("browknow_config_backup.json") },
-                            modifier = Modifier.weight(1f).testTag("export_launcher_json")
+                            modifier = Modifier.testTag("export_launcher_json")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Exportar", maxLines = 1)
+                            Text("Exportar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain")) },
-                            modifier = Modifier.weight(1f).testTag("import_launcher_json")
+                            modifier = Modifier.testTag("import_launcher_json")
                         ) {
                             Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Importar", maxLines = 1)
+                            Text("Importar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     OutlinedButton(
@@ -409,24 +414,25 @@ fun LauncherExtrasPanel(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Limpiar caché APT y temporales")
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             enabled = !maintenanceBusy && rootfsReady,
                             onClick = { exportSnapshotLauncher.launch("browknow_rootfs_snapshot.tar.gz") },
-                            modifier = Modifier.weight(1f).testTag("export_rootfs_snapshot")
+                            modifier = Modifier.testTag("export_rootfs_snapshot")
                         ) {
                             Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Snapshot", maxLines = 1)
+                            Text("Snapshot", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             enabled = !maintenanceBusy,
                             onClick = { restoreSnapshotLauncher.launch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream")) },
-                            modifier = Modifier.weight(1f).testTag("restore_rootfs_snapshot")
+                            modifier = Modifier.testTag("restore_rootfs_snapshot")
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Restaurar", maxLines = 1)
+                            Text("Restaurar", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -479,7 +485,8 @@ fun LauncherExtrasPanel(
                             )
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -491,24 +498,22 @@ fun LauncherExtrasPanel(
                                 }
                                 cm.setPrimaryClip(ClipData.newPlainText("browknow_diag", combined))
                                 onToast("Registros copiados al portapapeles.", "ok")
-                            },
-                            modifier = Modifier.weight(1f)
+                            }
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copiar", maxLines = 1)
+                            Text("Copiar", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = {
                                 runCatching { File(ctx.filesDir, "last_crash.txt").delete() }
                                 crashLog = ""
                                 onToast("Registro de cierres limpiado.", "ok")
-                            },
-                            modifier = Modifier.weight(1f)
+                            }
                         ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Limpiar", maxLines = 1)
+                            Text("Limpiar", maxLines = 1, softWrap = false)
                         }
                     }
                 }

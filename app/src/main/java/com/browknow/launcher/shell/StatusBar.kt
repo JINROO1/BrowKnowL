@@ -1,6 +1,7 @@
 package com.browknow.launcher.shell
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import com.browknow.launcher.design.Text
 import com.browknow.launcher.design.longPressInfoCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -73,35 +75,44 @@ fun StatusBar(
             .testTag("status_bar"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = state.clockTime,
-            color = c.tx,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleSmall
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        StatusPill(
-            text = priv.engineLabel.text.uppercase(),
-            color = engineColor,
-            compact = true
-        )
-        if (!m.ultraCompact) {
-            Spacer(modifier = Modifier.width(4.dp))
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = state.clockTime,
+                color = c.tx,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             StatusPill(
-                text = "u:${priv.uid}",
-                color = uidColor,
+                text = priv.engineLabel.text.uppercase(),
+                color = engineColor,
+                compact = true
+            )
+            if (!m.ultraCompact) {
+                Spacer(modifier = Modifier.width(4.dp))
+                StatusPill(
+                    text = "u:${priv.uid}",
+                    color = uidColor,
+                    compact = true
+                )
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            StatusPill(
+                text = if (state.realDevice != null) "REAL" else "LOCAL",
+                color = if (state.realDevice != null) BkAndroid else BkAmber,
                 compact = true
             )
         }
-        Spacer(modifier = Modifier.width(5.dp))
-        StatusPill(
-            text = if (state.realDevice != null) "REAL" else "LOCAL",
-            color = if (state.realDevice != null) BkAndroid else BkAmber,
-            compact = true
-        )
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.width(6.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +160,9 @@ fun StatusBar(
                 text = "${state.phone.batteryLevel}%",
                 color = c.tx,
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = JetBrainsMonoFontFamily
+                fontFamily = JetBrainsMonoFontFamily,
+                maxLines = 1,
+                softWrap = false
             )
         }
 

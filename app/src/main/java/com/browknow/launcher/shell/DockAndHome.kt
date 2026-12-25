@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +43,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import com.browknow.launcher.design.Button
 import com.browknow.launcher.design.FilterChip
@@ -93,6 +96,7 @@ import com.browknow.launcher.platform.LinuxShortcutKind
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAndroid
 import com.browknow.launcher.ui.theme.BkCyan
+import com.browknow.launcher.ui.theme.BkRed
 import com.browknow.launcher.ui.theme.LocalBrowKnowColors
 import kotlinx.coroutines.launch
 
@@ -119,6 +123,11 @@ fun HomeSurface(
     onDeleteFolder: (String) -> Unit = {},
     onToggleInternalInFolder: (String, AppId) -> Unit = { _, _ -> },
     onToggleDeviceInFolder: (String, String) -> Unit = { _, _ -> },
+    onMoveWidgetToPage: (String, String, String) -> Unit = { _, _, _ -> },
+    onReorderWidget: (String, String) -> Unit = { _, _ -> },
+    onToggleWidgetSpan: (String) -> Unit = {},
+    onDisableWidget: (String) -> Unit = {},
+    onToast: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val m = LocalAdaptiveMetrics.current
@@ -127,6 +136,9 @@ fun HomeSurface(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showManagePagesDialog by remember { mutableStateOf(false) }
     var showCreateShortcutDialog by remember { mutableStateOf(false) }
+    var contextMenuPage by remember { mutableStateOf<HomePage?>(null) }
+    var renamePageTarget by remember { mutableStateOf<HomePage?>(null) }
+    var dragHoverPageIdx by remember { mutableStateOf<Int?>(null) }
 
     val configVersion by LauncherExpansionStore.configVersion.collectAsStateWithLifecycle()
     val proVersion by LauncherProStore.version.collectAsStateWithLifecycle()
@@ -167,7 +179,7 @@ fun HomeSurface(
         currentPageId = activePageId,
         hostedWidgets = hostedWidgets,
         onWidgetsChanged = { hostedWidgets = it },
-        onToast = { /* lightweight inline feedback via state */ }
+        onToast = onToast
     )
 
     val visibleHomeApps = remember(state.homeApps, state.hiddenInternalApps, homeOrder) {
@@ -221,6 +233,31 @@ fun HomeSurface(
 
     val effectiveCols = gridCfg.columns.coerceIn(3, 6).let { if (m.widgetColumn) maxOf(it, m.cols) else it }.coerceIn(3, 8)
 
+    fun relocateBuiltInWidget(widgetId: String, targetPageId: String, targetTitle: String) {
+        onMoveWidgetToPage(widgetId, targetPageId, targetTitle)
+        val destIdx = pages.indexOfFirst { it.id == targetPageId }
+        if (destIdx >= 0) {
+            scope.launch { pagerState.animateScrollToPage(destIdx) }
+        }
+    }
+
+    fun deleteHomePageById(id: String) {
+        if (id == DEFAULT_HOME_PAGE_ID || pages.size <= 1) return
+        val updated = pages.filterNot { it.id == id }
+        pages = updated
+        LauncherExpansionStore.savePages(ctx, updated)
+        val movedWidgets = hostedWidgets.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
+        hostedWidgets = movedWidgets
+        LauncherExpansionStore.saveHostedWidgets(ctx, movedWidgets)
+        val movedSc = shortcuts.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
+        shortcuts = movedSc
+        LauncherExpansionStore.saveShortcuts(ctx, movedSc)
+        state.widgets.filter { it.pageId == id }.forEach { w ->
+            onMoveWidgetToPage(w.id, DEFAULT_HOME_PAGE_ID, updated.firstOrNull()?.title ?: "Principal")
+        }
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         HomePagerIndicatorRow(
             pages = pages,
@@ -238,20 +275,65 @@ fun HomeSurface(
             onManagePages = { showManagePagesDialog = true }
         )
 
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.fillMaxSize()
         ) { pageIdx ->
             val page = pages.getOrNull(pageIdx) ?: HomePage(DEFAULT_HOME_PAGE_ID, "Principal")
             val pageWidgets = remember(hostedWidgets, page.id) { hostedWidgets.filter { it.pageId == page.id } }
             val pageShortcuts = remember(shortcuts, page.id) { shortcuts.filter { it.pageId == page.id } }
+            val pageBuiltInWidgets = remember(state.widgets, page.id) { state.widgets.filter { it.enabled && it.pageId == page.id } }
 
             if (pageIdx > 0) {
+                val emptyPageGestureModifier = Modifier
+                    .pointerInput(gestures) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = {
+                                if (total < -75f) dispatchGesture(gestures.swipeUp)
+                                else if (total > 75f) dispatchGesture(gestures.swipeDown)
+                            },
+                            onVerticalDrag = { _, dragAmount -> total += dragAmount }
+                        )
+                    }
+                    .pointerInput(gestures, page.id) {
+                        detectTapGestures(
+                            onDoubleTap = { dispatchGesture(gestures.doubleTap) },
+                            onLongPress = { contextMenuPage = page }
+                        )
+                    }
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().then(gestureModifier),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(emptyPageGestureModifier)
+                        .testTag("home_extra_page_${page.id}"),
                     contentPadding = PaddingValues(horizontal = m.pad, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (pageBuiltInWidgets.isNotEmpty()) {
+                        item {
+                            ConfiguredWidgetFeed(
+                                state = state,
+                                pageId = page.id,
+                                pages = pages,
+                                currentPageIndex = pageIdx,
+                                onOpenApp = onOpenApp,
+                                onOpenPalette = onOpenPalette,
+                                onToggleEngineRunning = onToggleEngineRunning,
+                                onToggleRadio = onToggleRadio,
+                                onOpenWallpaperSettings = onOpenWallpaperSettings,
+                                onOpenPermissions = onOpenPermissions,
+                                onLock = onLock,
+                                onMoveToPage = ::relocateBuiltInWidget,
+                                onReorderWidget = onReorderWidget,
+                                onToggleSpan = onToggleWidgetSpan,
+                                onDisableWidget = onDisableWidget,
+                                onDragEdgeHint = { dragHoverPageIdx = it }
+                            )
+                        }
+                    }
                     if (pageShortcuts.isNotEmpty()) {
                         item {
                             LinuxShortcutsStrip(
@@ -270,26 +352,11 @@ fun HomeSurface(
                             HostedAndroidWidgetsBlock(
                                 widgets = pageWidgets,
                                 pages = pages,
-                                controller = widgetController
+                                controller = widgetController,
+                                currentPageIndex = pageIdx,
+                                onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                                onDragEdgeHint = { dragHoverPageIdx = it }
                             )
-                        }
-                    }
-                    if (pageWidgets.isEmpty() && pageShortcuts.isEmpty()) {
-                        item {
-                            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(page.title, color = LocalBrowKnowColors.current.tx, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("Agrega widgets de cualquier aplicación instalada o atajos directos de Linux/VNC a esta pantalla.", color = LocalBrowKnowColors.current.tx2, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { widgetController.openPicker() }) { Text("Añadir widget") }
-                                        OutlinedButton(onClick = { showCreateShortcutDialog = true }) { Text("Atajo Linux") }
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -309,14 +376,34 @@ fun HomeSurface(
                 item {
                     ConfiguredWidgetFeed(
                         state = state,
+                        pageId = page.id,
+                        pages = pages,
+                        currentPageIndex = pageIdx,
                         onOpenApp = onOpenApp,
                         onOpenPalette = onOpenPalette,
                         onToggleEngineRunning = onToggleEngineRunning,
                         onToggleRadio = onToggleRadio,
                         onOpenWallpaperSettings = onOpenWallpaperSettings,
                         onOpenPermissions = onOpenPermissions,
-                        onLock = onLock
+                        onLock = onLock,
+                        onMoveToPage = ::relocateBuiltInWidget,
+                        onReorderWidget = onReorderWidget,
+                        onToggleSpan = onToggleWidgetSpan,
+                        onDisableWidget = onDisableWidget,
+                        onDragEdgeHint = { dragHoverPageIdx = it }
                     )
+                }
+                if (pageWidgets.isNotEmpty()) {
+                    item {
+                        HostedAndroidWidgetsBlock(
+                            widgets = pageWidgets,
+                            pages = pages,
+                            controller = widgetController,
+                            currentPageIndex = pageIdx,
+                            onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                            onDragEdgeHint = { dragHoverPageIdx = it }
+                        )
+                    }
                 }
                 item {
                     HomeQuickActionsRow(
@@ -333,6 +420,19 @@ fun HomeSurface(
                 verticalArrangement = Arrangement.spacedBy(m.gap),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
+                if (pageShortcuts.isNotEmpty()) {
+                    item {
+                        LinuxShortcutsStrip(
+                            shortcuts = pageShortcuts,
+                            onLaunch = ::launchShortcut,
+                            onDelete = { sc ->
+                                val updated = shortcuts.filterNot { it.id == sc.id }
+                                shortcuts = updated
+                                LauncherExpansionStore.saveShortcuts(ctx, updated)
+                            }
+                        )
+                    }
+                }
                 if (state.folders.isNotEmpty()) {
                     item {
                         FoldersStripSection(
@@ -387,6 +487,18 @@ fun HomeSurface(
                     onToggleReorderClick = { reorderMode = !reorderMode }
                 )
             }
+            if (pageWidgets.isNotEmpty()) {
+                item {
+                    HostedAndroidWidgetsBlock(
+                        widgets = pageWidgets,
+                        pages = pages,
+                        controller = widgetController,
+                        currentPageIndex = pageIdx,
+                        onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                        onDragEdgeHint = { dragHoverPageIdx = it }
+                    )
+                }
+            }
             if (state.folders.isNotEmpty()) {
                 item {
                     FoldersStripSection(
@@ -426,13 +538,21 @@ fun HomeSurface(
             item {
                 ConfiguredWidgetFeed(
                     state = state,
+                    pageId = page.id,
+                    pages = pages,
+                    currentPageIndex = pageIdx,
                     onOpenApp = onOpenApp,
                     onOpenPalette = onOpenPalette,
                     onToggleEngineRunning = onToggleEngineRunning,
                     onToggleRadio = onToggleRadio,
                     onOpenWallpaperSettings = onOpenWallpaperSettings,
                     onOpenPermissions = onOpenPermissions,
-                    onLock = onLock
+                    onLock = onLock,
+                    onMoveToPage = ::relocateBuiltInWidget,
+                    onReorderWidget = onReorderWidget,
+                    onToggleSpan = onToggleWidgetSpan,
+                    onDisableWidget = onDisableWidget,
+                    onDragEdgeHint = { dragHoverPageIdx = it }
                 )
             }
             item {
@@ -480,7 +600,10 @@ fun HomeSurface(
                     HostedAndroidWidgetsBlock(
                         widgets = pageWidgets,
                         pages = pages,
-                        controller = widgetController
+                        controller = widgetController,
+                        currentPageIndex = pageIdx,
+                        onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                        onDragEdgeHint = { dragHoverPageIdx = it }
                     )
                 }
             }
@@ -506,6 +629,155 @@ fun HomeSurface(
         }
             }
         }
+
+        val edgeTargetIdx = dragHoverPageIdx
+        if (edgeTargetIdx != null && edgeTargetIdx in pages.indices && edgeTargetIdx != activePageIndex) {
+            val isLeftEdge = edgeTargetIdx < activePageIndex
+            val destPage = pages[edgeTargetIdx]
+            Surface(
+                shape = CircleShape,
+                color = BkCyan.copy(alpha = 0.92f),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(if (isLeftEdge) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 10.dp)
+            ) {
+                Text(
+                    text = if (isLeftEdge) "← ${destPage.title}" else "${destPage.title} →",
+                    color = LocalBrowKnowColors.current.ink,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+        }
+    }
+
+    contextMenuPage?.let { targetPage ->
+        val c = LocalBrowKnowColors.current
+        AlertDialog(
+            onDismissRequest = { contextMenuPage = null },
+            containerColor = c.s1,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(targetPage.title, color = c.tx, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            contextMenuPage = null
+                            widgetController.openPicker()
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_ctx_add_widget")
+                    ) {
+                        Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Añadir widget de app", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            contextMenuPage = null
+                            onOpenWidgetConfig()
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_ctx_config_widgets")
+                    ) {
+                        Icon(Icons.Rounded.DashboardCustomize, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Configurar widgets", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            contextMenuPage = null
+                            showCreateShortcutDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_ctx_add_shortcut")
+                    ) {
+                        Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Añadir atajo Linux / VNC", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            contextMenuPage = null
+                            renamePageTarget = targetPage
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_ctx_rename_page")
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Renombrar pantalla", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            contextMenuPage = null
+                            showManagePagesDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_ctx_manage_pages")
+                    ) {
+                        Text("Administrar pantallas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (targetPage.id != DEFAULT_HOME_PAGE_ID) {
+                        OutlinedButton(
+                            onClick = {
+                                val idToDelete = targetPage.id
+                                contextMenuPage = null
+                                deleteHomePageById(idToDelete)
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("home_ctx_delete_page")
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = BkRed, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Eliminar pantalla", color = BkRed, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { contextMenuPage = null }) { Text("Cerrar", maxLines = 1, softWrap = false) }
+            }
+        )
+    }
+
+    renamePageTarget?.let { pageToRename ->
+        val c = LocalBrowKnowColors.current
+        var draftTitle by remember(pageToRename.id) { mutableStateOf(pageToRename.title) }
+        AlertDialog(
+            onDismissRequest = { renamePageTarget = null },
+            modifier = Modifier.imePadding(),
+            containerColor = c.s1,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Renombrar pantalla", color = c.tx) },
+            text = {
+                OutlinedTextField(
+                    value = draftTitle,
+                    onValueChange = { draftTitle = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = draftTitle.isNotBlank(),
+                    onClick = {
+                        val trimmed = draftTitle.trim()
+                        val updated = pages.map { if (it.id == pageToRename.id) it.copy(title = trimmed) else it }
+                        pages = updated
+                        LauncherExpansionStore.savePages(ctx, updated)
+                        renamePageTarget = null
+                    }
+                ) { Text("Guardar", maxLines = 1, softWrap = false) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamePageTarget = null }) { Text("Cancelar", maxLines = 1, softWrap = false) }
+            }
+        )
     }
 
     if (showManagePagesDialog) {
@@ -516,19 +788,7 @@ fun HomeSurface(
                 pages = updated
                 LauncherExpansionStore.savePages(ctx, updated)
             },
-            onDeletePage = { id ->
-                if (id == DEFAULT_HOME_PAGE_ID || pages.size <= 1) return@ManageHomePagesDialog
-                val updated = pages.filterNot { it.id == id }
-                pages = updated
-                LauncherExpansionStore.savePages(ctx, updated)
-                // Reassign orphaned widgets/shortcuts to primary page
-                val movedWidgets = hostedWidgets.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
-                hostedWidgets = movedWidgets
-                LauncherExpansionStore.saveHostedWidgets(ctx, movedWidgets)
-                val movedSc = shortcuts.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
-                shortcuts = movedSc
-                LauncherExpansionStore.saveShortcuts(ctx, movedSc)
-            },
+            onDeletePage = ::deleteHomePageById,
             onAddPage = { title ->
                 val updated = pages + HomePage("page_${System.currentTimeMillis()}", title)
                 pages = updated
@@ -561,6 +821,7 @@ fun HomeSurface(
         val c = LocalBrowKnowColors.current
         AlertDialog(
             onDismissRequest = { showCreateFolderDialog = false },
+            modifier = Modifier.imePadding(),
             containerColor = c.s1,
             title = { Text("Nueva carpeta en Inicio", color = c.tx) },
             text = {
@@ -580,10 +841,10 @@ fun HomeSurface(
                         if (trimmed.isNotEmpty()) onCreateFolder(trimmed)
                     },
                     enabled = name.isNotBlank()
-                ) { Text("Crear") }
+                ) { Text("Crear", maxLines = 1, softWrap = false) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancelar") }
+                TextButton(onClick = { showCreateFolderDialog = false }) { Text("Cancelar", maxLines = 1, softWrap = false) }
             }
         )
     }
@@ -795,6 +1056,7 @@ private fun HomeFolderModal(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         containerColor = c.s1,
         shape = RoundedCornerShape(24.dp),
         title = {
@@ -946,11 +1208,20 @@ private fun AppGridSection(
         if (reorderMode) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Modo ordenar: arrastra un icono o usa ← →", color = BkCyan, style = MaterialTheme.typography.labelSmall)
-                TextButton(onClick = { draggingIndex = null; dragOffset = Offset.Zero; onToggleReorder() }) { Text("Listo") }
+                Text(
+                    "Modo ordenar: arrastra un icono o usa ← →",
+                    color = BkCyan,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { draggingIndex = null; dragOffset = Offset.Zero; onToggleReorder() }) {
+                    Text("Listo", maxLines = 1, softWrap = false)
+                }
             }
         }
         rows.forEachIndexed { rowIdx, rowApps ->
@@ -1098,7 +1369,14 @@ fun AdaptiveDock(
         }
     } else {
         GlassCard(modifier = modifier.fillMaxWidth().padding(horizontal = m.pad, vertical = 4.dp), cornerRadius = 26.dp) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onOpenDrawer, modifier = Modifier.testTag("dock_drawer_button")) {
                     Icon(Icons.Rounded.Apps, contentDescription = "Todas las apps", tint = c.accent)
                 }

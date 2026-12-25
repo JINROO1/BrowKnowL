@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browknow.launcher.bridge.ApiLevel
@@ -133,24 +136,23 @@ fun SessionApp(
                         Text("nativeLibraryDir (W^X): ${bundled.size}/4 libs (${bundled.joinToString(", ")})", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                         Text("Rust JNI: ${if (dev.nativeCoreLoaded) "ACTIVO" else "NO"} · rootfs: ${if (dev.rootfsInstalled) "DETECTADO" else "NO INSTALADO"}", color = if (dev.rootfsInstalled) BkAndroid else BkAmber, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { onToggleRunning(!state.engineRunning) },
-                            colors = ButtonDefaults.buttonColors(containerColor = if (state.engineRunning) BkDebian else BkAndroid),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (state.engineRunning) "Detener sesión" else "Iniciar sesión") }
-                        OutlinedButton(onClick = onOpenEngine, modifier = Modifier.weight(1f)) { Text("Cambiar motor") }
+                            colors = ButtonDefaults.buttonColors(containerColor = if (state.engineRunning) BkDebian else BkAndroid)
+                        ) { Text(if (state.engineRunning) "Detener sesión" else "Iniciar sesión", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                        OutlinedButton(onClick = onOpenEngine) { Text("Cambiar motor", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = { tarPicker.launch(arrayOf("*/*")) },
-                            enabled = !install.isBusy,
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Importar local") }
+                            enabled = !install.isBusy
+                        ) { Text("Importar local", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
-                            onClick = onTestProot,
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Probar proot") }
+                            onClick = onTestProot
+                        ) { Text("Probar proot", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     }
                     if (state.realDevice?.rootfsInstalled == true && !install.isBusy) {
                         OutlinedButton(
@@ -360,9 +362,11 @@ fun SettingsApp(
                                 color = c.tx2,
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 AppLanguageMode.entries.forEach { mode ->
                                     val label = when (mode) {
@@ -373,7 +377,7 @@ fun SettingsApp(
                                     FilterChip(
                                         selected = langMode == mode,
                                         onClick = { AppI18n.setMode(ctx, mode) },
-                                        label = { Text(label, maxLines = 1) },
+                                        label = { Text(label, maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("settings_lang_${mode.id}")
                                     )
                                 }
@@ -501,15 +505,16 @@ fun SettingsApp(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Elegir imagen de la galería")
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onApplyWallpaperToSystem, modifier = Modifier.weight(1f)) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onApplyWallpaperToSystem) {
                                     Icon(Icons.Rounded.Wallpaper, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Al sistema")
+                                    Text("Al sistema", maxLines = 1, softWrap = false)
                                 }
                                 if (state.config.useCustomWallpaper || state.customWallpaperBitmap != null) {
-                                    OutlinedButton(onClick = onClearCustomWallpaper, modifier = Modifier.weight(1f)) {
-                                        Text("Usar preset")
+                                    OutlinedButton(onClick = onClearCustomWallpaper) {
+                                        Text("Usar preset", maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -545,14 +550,15 @@ fun SettingsApp(
                                 Text("pageSize: ${dev.pageSize / 1024} KB · su: ${dev.rootSuPath ?: "no"} · Shizuku: ${if (dev.shizukuInstalled) "instalado" else "no"}", color = c.tx2, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                                 Text("W^X lib*.so extraídas: ${dev.bundledSoLibs.size} (${dev.nativeLibDir})", color = BkCyan, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onRefreshRealDevice, modifier = Modifier.weight(1f)) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = onRefreshRealDevice) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Resondear")
+                                    Text("Resondear", maxLines = 1, softWrap = false)
                                 }
-                                Button(onClick = onTryRealRoot, colors = ButtonDefaults.buttonColors(containerColor = BkAmber), modifier = Modifier.weight(1f)) {
-                                    Text("Probar su real")
+                                Button(onClick = onTryRealRoot, colors = ButtonDefaults.buttonColors(containerColor = BkAmber)) {
+                                    Text("Probar su real", maxLines = 1, softWrap = false)
                                 }
                             }
                             Button(
@@ -605,13 +611,14 @@ fun SettingsApp(
                         GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Evaluador Android 14 / 15 / 16", color = c.tx, style = MaterialTheme.typography.titleMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                                     ApiLevel.entries.forEach { api ->
                                         FilterChip(
                                             selected = state.caps.api == api,
                                             onClick = { onSetApi(api) },
-                                            label = { Text("API ${api.code}") },
-                                            modifier = Modifier.weight(1f).testTag("compat_api_${api.code}")
+                                            label = { Text("API ${api.code}", maxLines = 1, softWrap = false) },
+                                            modifier = Modifier.testTag("compat_api_${api.code}")
                                         )
                                     }
                                 }
@@ -754,9 +761,10 @@ fun ShizukuApp(
                         enabled = caps.shizukuRunning && !caps.shizukuBound,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Solicitar permiso a BrowKnow") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onUnbind, enabled = caps.shizukuBound, modifier = Modifier.weight(1f)) { Text("Revocar") }
-                        OutlinedButton(onClick = onStop, enabled = caps.shizukuRunning, modifier = Modifier.weight(1f)) { Text("Detener") }
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onUnbind, enabled = caps.shizukuBound) { Text("Revocar", maxLines = 1, softWrap = false) }
+                        OutlinedButton(onClick = onStop, enabled = caps.shizukuRunning) { Text("Detener", maxLines = 1, softWrap = false) }
                     }
                 }
             }
