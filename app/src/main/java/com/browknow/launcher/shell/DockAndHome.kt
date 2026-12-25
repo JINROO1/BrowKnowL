@@ -44,16 +44,17 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.browknow.launcher.design.Button
+import com.browknow.launcher.design.FilterChip
+import com.browknow.launcher.design.Icon
+import com.browknow.launcher.design.IconButton
+import com.browknow.launcher.design.OutlinedButton
+import com.browknow.launcher.design.Text
+import com.browknow.launcher.design.TextButton
+import com.browknow.launcher.design.longPressInfoCard
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1136,7 +1137,15 @@ fun BottomNavBar(
             }
         }
     } else {
-        Box(modifier = modifier.fillMaxWidth().height(22.dp).clickable(onClick = onHome).testTag("nav_gesture_pill"), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .longPressInfoCard(label = "Inicio")
+                .clickable(onClick = onHome)
+                .testTag("nav_gesture_pill"),
+            contentAlignment = Alignment.Center
+        ) {
             Box(modifier = Modifier.width(108.dp).height(4.dp).clip(CircleShape).background(c.tx.copy(alpha = 0.42f)))
         }
     }

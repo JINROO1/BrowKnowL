@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">BrowKnow</string>
+    <string name="launcher_full_name">BrowKnow Launcher</string>
+    <string name="sim_badge">SIMULATION</string>
+    <string name="cd_core_gauge">Dual engine and privileges core</string>
+    <string name="cd_open_drawer">Open app drawer</string>
+    <string name="cd_open_shade">Open quick panel</string>
+    <string name="cd_open_palette">Open command palette</string>
+    <string name="cd_open_recents">Open multitasking</string>
+    <string name="cd_lock_device">Lock screen</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_home">Home</string>
+    <string name="cd_studio">Studio and testing panel</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_refresh">Refresh</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_add">Add</string>
+    <string name="cd_sound_toggle">Toggle sound</string>
+    <string name="widget_title">BrowKnow</string>
+    <string name="widget_status_ready">Linux · VNC · Terminal ready</string>
+    <string name="widget_btn_terminal">Terminal</string>
+    <string name="widget_btn_vnc">VNC</string>
+    <string name="widget_btn_settings">Settings</string>
+</resources>

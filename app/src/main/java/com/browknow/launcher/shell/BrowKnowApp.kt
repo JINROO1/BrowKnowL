@@ -72,7 +72,9 @@ import com.browknow.launcher.layout.BkPosture
 import com.browknow.launcher.layout.LocalAdaptiveMetrics
 import com.browknow.launcher.layout.computeAdaptiveMetrics
 import com.browknow.launcher.platform.AndroidSystemBridge
+import com.browknow.launcher.platform.AppI18n
 import com.browknow.launcher.platform.BiometricHelper
+import com.browknow.launcher.platform.LocalResolvedLanguage
 import com.browknow.launcher.platform.PermissionAudit
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.state.LauncherViewModel
@@ -180,13 +182,18 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     val activity = ctx as? FragmentActivity
     val rootView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(ctx) { AppI18n.init(ctx) }
+    val langMode by AppI18n.languageMode.collectAsStateWithLifecycle()
+    val resolvedLanguage = remember(langMode, ctx.resources.configuration) {
+        AppI18n.resolveLanguage(langMode, AppI18n.systemLocale(ctx))
+    }
 
     fun openWithBiometricCheck(app: AppId) {
         if (app in state.biometricLockedApps && BiometricHelper.isAvailable(ctx)) {
             BiometricHelper.authenticate(
                 activity = activity,
-                title = "Desbloquear ${app.title}",
-                subtitle = "Autentícate para abrir ${app.shortTitle}",
+                title = AppI18n.tr("Desbloquear ${app.title}", resolvedLanguage),
+                subtitle = AppI18n.tr("Autentícate para abrir ${app.shortTitle}", resolvedLanguage),
                 onSuccess = { vm.openApp(app) },
                 onError = { msg -> vm.showToast(msg, "warn") }
             )
@@ -276,11 +283,12 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
         }
     }
 
-    BrowKnowTheme(
-        darkTheme = state.config.darkTheme,
-        accent = accent,
-        glassOpacity = state.config.glassOpacity
-    ) {
+    CompositionLocalProvider(LocalResolvedLanguage provides resolvedLanguage) {
+        BrowKnowTheme(
+            darkTheme = state.config.darkTheme,
+            accent = accent,
+            glassOpacity = state.config.glassOpacity
+        ) {
         val ratio = state.config.previewPreset.ratio
         Box(
             modifier = Modifier
@@ -559,8 +567,8 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                     onBiometricUnlock = {
                                         BiometricHelper.authenticate(
                                             activity = activity,
-                                            title = "Desbloquear BrowKnow",
-                                            subtitle = "Usa biometría o PIN del dispositivo",
+                                            title = AppI18n.tr("Desbloquear BrowKnow", resolvedLanguage),
+                                            subtitle = AppI18n.tr("Usa biometría o PIN del dispositivo", resolvedLanguage),
                                             onSuccess = { vm.setLocked(false) },
                                             onError = { msg -> vm.showToast(msg, "warn") }
                                         )
@@ -668,6 +676,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                     }
                 }
             }
+        }
         }
     }
 }

@@ -53,7 +53,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var tickerJob: Job? = null
     internal val bgExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> }
     private val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-    private val dateFmt = SimpleDateFormat("EEE, d MMM", Locale("es", "ES"))
+    private val dateFmtEs = SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("es-ES"))
+    private val dateFmtEn = SimpleDateFormat("EEE, MMM d", Locale.US)
     private val timeFmtLock = Any()
 
     internal fun formatTimeSafe(date: Date = Date()): String =
@@ -61,7 +62,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     internal fun formatDateSafe(date: Date = Date()): String =
         synchronized(timeFmtLock) {
-            runCatching { dateFmt.format(date).replaceFirstChar { it.uppercase() } }.getOrDefault("Hoy")
+            val lang = com.browknow.launcher.platform.AppI18n.currentResolvedLanguage(getApplication())
+            val fmt = if (lang == com.browknow.launcher.platform.ResolvedLanguage.EN) dateFmtEn else dateFmtEs
+            val fallback = if (lang == com.browknow.launcher.platform.ResolvedLanguage.EN) "Today" else "Hoy"
+            runCatching { fmt.format(date).replaceFirstChar { it.uppercase() } }.getOrDefault(fallback)
         }
 
     internal val _uiState = MutableStateFlow(loadInitialState())
@@ -122,8 +126,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         onUndo: (() -> Unit)? = null
     ) {
         val id = genId()
+        val lang = com.browknow.launcher.platform.AppI18n.currentResolvedLanguage(getApplication())
+        val localizedMsg = com.browknow.launcher.platform.AppI18n.tr(message, lang)
+        val localizedUndo = undoLabel?.let { com.browknow.launcher.platform.AppI18n.tr(it, lang) }
         _uiState.update { st ->
-            st.copy(toasts = (st.toasts + ToastItem(id, message, kind, undoLabel, onUndo)).takeLast(3))
+            st.copy(toasts = (st.toasts + ToastItem(id, localizedMsg, kind, localizedUndo, onUndo)).takeLast(3))
         }
         viewModelScope.launch {
             delay(if (onUndo != null) 4600L else 3000L)

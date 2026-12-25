@@ -1,6 +1,6 @@
 {
   "name": "BrowKnow Launcher",
-  "description": "Launcher Android multipágina con escritorio Linux VNC integrado, proot/chroot 16 KB, Workspaces, QR HTTP, claves SSH y centro de control privilegiado (Root/Shizuku/ADB).",
+  "description": "Launcher Android multipágina con escritorio Linux VNC integrado, proot/chroot 16 KB, Workspaces, QR HTTP, claves SSH, centro de control privilegiado (Root/Shizuku/ADB), tooltips por pulsación larga y soporte bilingüe ES/EN.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

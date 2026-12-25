@@ -38,8 +38,11 @@ class BrowKnowQuickWidgetProvider : AppWidgetProvider() {
         fun buildViews(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.browknow_quick_widget)
             val httpUrl = LocalHttpFileServer.activeUrl.value
-            val statusText = if (httpUrl != null) "HTTP activo · $httpUrl" else "Linux · VNC · Terminal listos"
-            views.setTextViewText(R.id.bk_widget_status, statusText)
+            val statusRaw = if (httpUrl != null) "HTTP activo · $httpUrl" else "Linux · VNC · Terminal listos"
+            views.setTextViewText(R.id.bk_widget_status, AppI18n.tr(context, statusRaw))
+            views.setTextViewText(R.id.bk_widget_btn_terminal, AppI18n.tr(context, "Terminal"))
+            views.setTextViewText(R.id.bk_widget_btn_desktop, "VNC")
+            views.setTextViewText(R.id.bk_widget_btn_settings, AppI18n.tr(context, "Ajustes"))
 
             views.setOnClickPendingIntent(R.id.bk_widget_btn_terminal, pendingOpen(context, AppId.TERMINAL, 101))
             views.setOnClickPendingIntent(R.id.bk_widget_btn_desktop, pendingOpen(context, AppId.DESKTOP, 102))

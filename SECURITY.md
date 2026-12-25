@@ -21,6 +21,7 @@ Si detectas una vulnerabilidad de seguridad en **BrowKnow Launcher** (por ejempl
   - Governors de CPU verificados contra `scaling_available_governors` del propio kernel.
 - **Acciones destructivas y de reinicio protegidas:** la desinstalación para usuario 0, el reinicio del sistema/SystemUI/Recovery/Bootloader y la restauración global exigen confirmación explícita del usuario.
 - **Claves SSH privadas aisladas:** `SshKeyManager` almacena las claves privadas en `filesDir/ssh/` con permisos de lectura/escritura exclusivos del propietario, nunca las muestra en pantalla ni las incluye en respaldos o logs, y protege generación/borrado con `BiometricPrompt` cuando está disponible.
+- **Tooltips y traducción 100% locales:** `UiTooling`, `ActionTooltipRegistry` y `AppTranslations` operan íntegramente en memoria dentro del dispositivo sin telemetría ni envío de etiquetas o datos sensibles al exterior.
 - **Cero contraseñas en texto plano:** los perfiles VNC, túneles SSH y respaldos JSON excluyen contraseñas.
 - **Descargas exclusivamente HTTPS + SHA-256:** `LinuxDistroManager` rechaza URLs no HTTPS y valida el digest SHA-256 oficial antes de extraer.
 - **Protección contra *path traversal* (Zip Slip) y extracción atómica:** el extractor POSIX/USTAR/GNU/PAX rechaza entradas que escapen del rootfs y usa un directorio *staging*.

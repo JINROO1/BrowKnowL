@@ -10,7 +10,7 @@
         android:id="@+id/bk_widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="BrowKnow"
+        android:text="@string/widget_title"
         android:textColor="#EAF4F2"
         android:textSize="15sp"
         android:textStyle="bold" />
@@ -22,7 +22,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="Linux · VNC · Terminal listos"
+        android:text="@string/widget_status_ready"
         android:textColor="#3FD0FF"
         android:textSize="11sp" />
 
@@ -39,7 +39,7 @@
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:backgroundTint="#1E3540"
-            android:text="Terminal"
+            android:text="@string/widget_btn_terminal"
             android:textAllCaps="false"
             android:textColor="#3DDC84"
             android:textSize="12sp" />
@@ -51,7 +51,7 @@
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:backgroundTint="#1E3540"
-            android:text="VNC"
+            android:text="@string/widget_btn_vnc"
             android:textAllCaps="false"
             android:textColor="#3FD0FF"
             android:textSize="12sp" />
@@ -62,7 +62,7 @@
             android:layout_height="44dp"
             android:layout_weight="1"
             android:backgroundTint="#1E3540"
-            android:text="Ajustes"
+            android:text="@string/widget_btn_settings"
             android:textAllCaps="false"
             android:textColor="#FFC145"
             android:textSize="12sp" />

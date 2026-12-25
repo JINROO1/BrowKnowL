@@ -277,34 +277,34 @@ object SeedData {
             "bk://docs/android-16",
             "Guía Android 14 / 15 / 16",
             "Cambios clave de plataforma",
-            "BrowKnow Launcher modela las restricciones reales de Android 14 (API 34), 15 (API 35) y 16 (API 36) sin ocultar límites.",
+            "BrowKnow Launcher implementa las APIs y requisitos reales de Android 14–16+ (targetSdk 37) sin ocultar límites.",
             listOf(
-                "Edge-to-edge obligatorio al target 35/36 con insets manuales.",
-                "Predictive back sustituye onBackPressed en API 36.",
-                "Alineación obligatoria de librerías nativas a páginas de 16 KB.",
-                "Foreground Service specialUse con justificación explícita."
+                "Edge-to-edge obligatorio con gestión manual de WindowInsets.",
+                "Predictive back nativo y BackHandler en cada pantalla secundaria.",
+                "Binarios nativos ELF alineados a 16 KB (0x4000) con mitigación W^X.",
+                "Foreground Service specialUse con notificación bilingüe justificada."
             )
         ),
         BrowserPage(
             "bk://docs/privilege-model",
             "Modelo de privilegios",
-            "proot · chroot·userns · chroot uid 0",
-            "Los APK de Android se lanzan mediante intents y nunca se ejecutan dentro de Debian. El contenedor aloja binarios y apps Linux vía Wayland.",
+            "Estándar (proot) · ADB · Shizuku · Root",
+            "Las apps Android se lanzan mediante intents y widgets reales (AppWidgetHost); Linux corre aislado con proot o chroot y VNC integrado.",
             listOf(
-                "uid 10241 (none): solo proot en userspace.",
-                "uid 2000 (Shizuku ADB): chroot·userns experimental si el kernel lo soporta.",
-                "uid 0 (root o Shizuku root): acceso completo a chroot, docker, ufw y systemd."
+                "Estándar (proot): funciona sin root usando libproot.so 16 KB en userspace.",
+                "ADB / Shizuku (uid 2000): DPI, wm size, Doze, congelar apps y DNS privado.",
+                "Root (uid 0): chroot nativo, módulos /data/adb, RRO Monet y governor CPU."
             )
         ),
         BrowserPage(
-            "bk://docs/phase-2",
-            "Arquitectura nativa",
-            "Contrato PlatformBridge → Kotlin + Rust",
-            "La app enlaza directamente con libbrowknow_core.so (Rust JNI), libproot.so y la API nativa de Shizuku.",
+            "bk://docs/architecture",
+            "Arquitectura y funciones",
+            "Kotlin + Jetpack Compose + Rust JNI",
+            "Estación Android + Linux con Workspaces, servidor HTTP por QR, claves SSH biométricas, audio PulseAudio y UX bilingüe.",
             listOf(
-                "Binarios nativos como lib*.so en jniLibs (mitigación W^X).",
-                "Rootfs alojado en getNoBackupFilesDir().",
-                "Radios restringidas delegadas a Settings.Panel sin privilegios."
+                "Librerías nativas libbrowknow_core.so, libtalloc.so, libproot.so y libproot-loader.so.",
+                "Mantén pulsado cualquier botón, chip o pestaña para ver ayuda contextual.",
+                "Soporte automático y manual para Español e Inglés desde Ajustes → General."
             )
         )
     )

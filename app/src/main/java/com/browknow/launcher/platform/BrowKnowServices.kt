@@ -70,9 +70,9 @@ class BrowKnowForegroundService : Service() {
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: "BrowKnow Launcher activo"
+            ?: AppI18n.tr(this, "BrowKnow Launcher activo")
         val body = intent?.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
-            ?: "Puente de ejecución y servicios del contenedor en espera"
+            ?: AppI18n.tr(this, "Puente de ejecución y servicios del contenedor en espera")
         val vncMode = intent?.getBooleanExtra(EXTRA_VNC_MODE, false) == true
 
         val openIntent = PendingIntent.getActivity(
@@ -95,7 +95,7 @@ class BrowKnowForegroundService : Service() {
             .setContentIntent(openIntent)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                if (vncMode) "Detener X11" else "Detener",
+                AppI18n.tr(this, if (vncMode) "Detener X11" else "Detener"),
                 stopIntent
             )
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -127,7 +127,7 @@ class BrowKnowForegroundService : Service() {
                 "BrowKnow Runtime Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Servicio persistente para puente Debian/Shizuku"
+                description = AppI18n.tr(this@BrowKnowForegroundService, "Servicio persistente para puente Debian/Shizuku")
             }
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
         }

@@ -4,6 +4,14 @@ Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Chan
 
 ## [Sin publicar]
 
+### Añadido — Ayuda contextual universal, idioma bilingüe completo (ES / EN) e información integrada
+- **Tooltips universales por pulsación larga (`UiTooling` + `ActionTooltipRegistry`):** mantener presionado cualquier botón, chip, pestaña, icono interactivo, fila de ajuste o tile del panel rápido muestra un recuadro flotante explicando su función sin activar la acción por accidente.
+- **Soporte bilingüe completo Español / Inglés (`AppI18n`, `AppTranslations`, `AppTranslationsCatalog`):**
+  - Detección automática del idioma del sistema (Español en dispositivos `es`, Inglés para el resto) y selector manual **Automático (Sistema) / Español / Inglés** en **Ajustes → General**.
+  - Cobertura integral en pantallas Compose, asistente inicial (Onboarding), badges/pills de estado (`OK`, `LISTO`, `VINCULADO`, `CONCEDIDO`, `OPCIONAL`, `FALTA`, pasos), diagnósticos, matriz de compatibilidad Android 14–16+, alertas de `PrivilegedDeviceController` / `SystemUiTuner`, notificaciones de `BrowKnowForegroundService` y widget nativo (`res/values-en/strings.xml`).
+- **Información y guía actualizada dentro de la app:** nueva tarjeta **Información y guía de la app** en **Ajustes → General** con versión, SDK/target y guía rápida de gestos/capacidades, más documentación integrada actualizada (`SeedData.kt`).
+- **Pruebas unitarias ampliadas (11 suites en JVM/Robolectric):** incorporación de `LocalizationAndTooltipUnitTest.kt` (detección de idioma, overrides persistentes, cobertura completa de onboarding/compliance/sondas y tooltips), `VncClientUnitTest.kt`, `ExpansionCoreUnitTest.kt`, `StartupSmokeRobolectricTest.kt` y `UpgradeLaunchRobolectricTest.kt`.
+
 ### Añadido — Centro de control privilegiado (**Ajustes → Privilegios**)
 - **Perfiles privilegiados y restauración segura:** presets *Equilibrado*, *Juego / 120 Hz*, *Escritorio / Compacto* y *Ahorro extremo*, perfiles personalizados persistentes en JSON y botón de restauración completa a valores de fábrica.
 - **Pantalla y ergonomía avanzados:** resolución personalizada (`wm size` + reset), escala de fuente del sistema, política de rotación, selector de tasa de refresco (60/90/120 Hz / Auto) y modo inmersivo global (`policy_control`).
@@ -12,7 +20,7 @@ Todos los cambios notables de este proyecto se documentan siguiendo [Keep a Chan
 - **Energía, batería y rendimiento:** parser real de `dumpsys battery` (nivel, salud, temperatura °C, voltaje mV, tecnología), toggle de ahorro del sistema, limpieza global `pm trim-caches` y selector de governor CPU (solo Root, allow-list del kernel).
 - **Gestor de módulos y reinicio avanzado:** lectura de `/data/adb/modules/*/module.prop` con activación/desactivación de módulos Magisk/KernelSU/APatch y menú de reinicio con confirmación obligatoria (SystemUI, Sistema, Zygote, Recovery, Bootloader).
 - **Consola rápida privilegiada:** catálogo filtrable de comandos `dumpsys`/`settings`/`wm`/`pm`/`cmd` con indicador del canal activo (`Root`, `Shizuku`, `WRITE_SECURE_SETTINGS`).
-- **Documentación profesional:** nuevas guías en `docs/PRIVILEGED_GUIDE.md` y `docs/ARCHITECTURE.md`, además de actualización completa de `README.md`, `SECURITY.md` y `CONTRIBUTING.md`.
+- **Documentación profesional:** guías en `docs/PRIVILEGED_GUIDE.md` y `docs/ARCHITECTURE.md`, además de actualización completa de `README.md`, `SECURITY.md`, `CONTRIBUTING.md` y `native/README_NATIVE.md`.
 
 ### Añadido — Productividad, Workspaces, QR, SSH y Widget nativo
 - **Modos de trabajo (Workspaces):** presets *Diario*, *Desarrollo*, *Escritorio* y personalizados que aplican forma de iconos, dock, columnas, tema de terminal, perfil de rendimiento y audio en un toque.

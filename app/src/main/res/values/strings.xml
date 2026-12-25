@@ -17,4 +17,9 @@
     <string name="cd_delete">Eliminar</string>
     <string name="cd_add">Añadir</string>
     <string name="cd_sound_toggle">Alternar sonido</string>
+    <string name="widget_title">BrowKnow</string>
+    <string name="widget_status_ready">Linux · VNC · Terminal listos</string>
+    <string name="widget_btn_terminal">Terminal</string>
+    <string name="widget_btn_vnc">VNC</string>
+    <string name="widget_btn_settings">Ajustes</string>
 </resources>

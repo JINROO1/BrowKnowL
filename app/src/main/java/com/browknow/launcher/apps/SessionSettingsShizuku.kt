@@ -25,22 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material3.Button
+import com.browknow.launcher.BuildConfig
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,13 +50,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browknow.launcher.bridge.ApiLevel
 import com.browknow.launcher.bridge.CheckState
 import com.browknow.launcher.bridge.ComplianceEngine
 import com.browknow.launcher.bridge.ShizukuMode
 import com.browknow.launcher.bridge.WallpaperPreset
+import com.browknow.launcher.design.ActionTooltipBox
+import com.browknow.launcher.design.Button
+import com.browknow.launcher.design.FilterChip
 import com.browknow.launcher.design.GlassCard
+import com.browknow.launcher.design.Icon
+import com.browknow.launcher.design.OutlinedButton
 import com.browknow.launcher.design.StatusPill
+import com.browknow.launcher.design.Tab
+import com.browknow.launcher.design.Text
+import com.browknow.launcher.platform.AppI18n
+import com.browknow.launcher.platform.AppLanguageMode
+import com.browknow.launcher.platform.LocalResolvedLanguage
+import com.browknow.launcher.platform.ResolvedLanguage
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAmber
 import com.browknow.launcher.ui.theme.BkAndroid
@@ -330,6 +338,50 @@ fun SettingsApp(
         when (state.settingsTab) {
             0 -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
+                    val langMode by AppI18n.languageMode.collectAsStateWithLifecycle()
+                    val resolvedLang = LocalResolvedLanguage.current
+                    GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Idioma de la aplicación",
+                                    color = c.tx,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                StatusPill(
+                                    text = if (resolvedLang == ResolvedLanguage.EN) "EN" else "ES",
+                                    color = BkCyan,
+                                    compact = true
+                                )
+                            }
+                            Text(
+                                "Detecta automáticamente el idioma del teléfono o elige Español / English.",
+                                color = c.tx2,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AppLanguageMode.entries.forEach { mode ->
+                                    val label = when (mode) {
+                                        AppLanguageMode.AUTO -> "Automático (Sistema)"
+                                        AppLanguageMode.ES -> "Español"
+                                        AppLanguageMode.EN -> "Inglés"
+                                    }
+                                    FilterChip(
+                                        selected = langMode == mode,
+                                        onClick = { AppI18n.setMode(ctx, mode) },
+                                        label = { Text(label, maxLines = 1) },
+                                        modifier = Modifier.testTag("settings_lang_${mode.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Pantalla y sonido (API real)", color = c.tx, style = MaterialTheme.typography.titleSmall)
@@ -387,6 +439,33 @@ fun SettingsApp(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.Info, contentDescription = null, tint = BkCyan)
+                                Text("Información y guía de BrowKnow", color = c.tx, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                StatusPill("v${BuildConfig.VERSION_NAME}", BkAndroid, compact = true)
+                            }
+                            Text(
+                                "Launcher multipágina con widgets Android reales, escritorio Linux VNC (PulseAudio), proot/chroot 16 KB, Workspaces, QR HTTP, claves SSH biométricas y Centro Privilegiado.",
+                                color = c.tx2,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "Ayuda rápida: mantén pulsado cualquier botón, chip, pestaña o icono para ver qué hace antes de tocarlo.",
+                                color = BkCyan,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                "Compilación: API ${android.os.Build.VERSION.SDK_INT} · Destino API 37 · Binarios nativos W^X 16 KB",
+                                color = c.tx3,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                     }
                 }
@@ -607,9 +686,15 @@ fun SettingsApp(
 @Composable
 private fun ToggleSettingRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     val c = LocalBrowKnowColors.current
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = c.tx, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+    ActionTooltipBox(
+        label = label,
+        customTooltip = "Activa o desactiva la opción: $label.",
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = c.tx, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = checked, onCheckedChange = onChange)
+        }
     }
 }
 

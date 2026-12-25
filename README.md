@@ -2,17 +2,18 @@
 
 # BrowKnow Launcher
 
-**Launcher nativo Android (`CATEGORY_HOME`) con escritorio Linux VNC integrado, entorno `proot`/`chroot` con binarios de 16 KB (SELinux W^X), automatización Pro y centro de control privilegiado vía Root / Shizuku / ADB.**
+**Launcher nativo Android (`CATEGORY_HOME`) multipágina con widgets reales, escritorio Linux VNC integrado, entorno `proot`/`chroot` de 16 KB (SELinux W^X), centro de control privilegiado (Root / Shizuku / ADB), ayuda interactiva por pulsación larga y soporte bilingüe completo (Español / English).**
 
-![Android](https://img.shields.io/badge/Android-7.0%E2%80%9316%20(API%2024%E2%80%9337)-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
+![Android](https://img.shields.io/badge/Android-7.0%E2%80%9316%2B%20(API%2024%E2%80%9337)-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-1.100.1-000000?logo=rust&logoColor=white)
 ![NDK](https://img.shields.io/badge/NDK-r27.2%20(16%20KB)-009688)
+![i18n](https://img.shields.io/badge/Idiomas-ES%20%7C%20EN%20(Auto)-0EA5E9)
 ![Tests](https://img.shields.io/badge/Tests-Robolectric%20%2B%20JUnit-2EA043)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 
-[Características](#-características-principales) · [Arquitectura](#-arquitectura) · [Control Privilegiado](#-control-privilegiado) · [Compilación](#-compilación-local) · [Guía Privilegiada](docs/PRIVILEGED_GUIDE.md) · [Seguridad](SECURITY.md)
+[Características](#-características-principales) · [Bilingüe y Tooltips](#-ayuda-interactiva-e-idioma-bilingüe-es--en) · [Arquitectura](#-arquitectura) · [Control Privilegiado](#-control-privilegiado) · [Compilación](#-compilación-local) · [Guía Privilegiada](docs/PRIVILEGED_GUIDE.md) · [Seguridad](SECURITY.md)
 
 </div>
 
@@ -22,6 +23,7 @@
 
 - [Visión general](#-visión-general)
 - [Características principales](#-características-principales)
+- [Ayuda interactiva e idioma bilingüe (ES / EN)](#-ayuda-interactiva-e-idioma-bilingüe-es--en)
 - [Escritorio Linux y cliente VNC integrado](#-escritorio-linux-y-cliente-vnc-integrado)
 - [Control privilegiado](#-control-privilegiado)
 - [Arquitectura](#-arquitectura)
@@ -40,22 +42,23 @@
 
 **BrowKnow Launcher** transforma un teléfono o tablet Android en una estación de trabajo híbrida Android + Linux sin sacrificar ergonomía móvil. Diseñado para distribución directa (*sideload*), combina:
 
-- Un **launcher multipágina** fluido con soporte real para **widgets de cualquier aplicación Android (`AppWidgetHost`)**, arrastre continuo, carpetas, gestos, búsqueda global y un **widget nativo propio de BrowKnow**.
-- Un **entorno Linux real** (`Debian`, `Ubuntu`, `Alpine`) con `libproot.so` y librerías nativas alineadas a **16 KB (`0x4000`)** para Android 15 y 16 (**SELinux W^X**).
+- Un **launcher multipágina** fluido con soporte real para **widgets de cualquier aplicación Android (`AppWidgetHost`)**, arrastre continuo, carpetas inteligentes, gestos, búsqueda global y un **widget nativo propio de BrowKnow**.
+- Un **entorno Linux real** (`Debian`, `Ubuntu`, `Alpine`) con `libproot.so` y librerías nativas alineadas a **16 KB (`0x4000`)** para Android 15 y 16+ (**SELinux W^X**).
 - Un **cliente y lanzador VNC RFB integrado** con autoajuste vertical/horizontal a la pantalla, audio Linux → Android (PulseAudio bridge), macros, sesiones paralelas y reconexión inteligente.
 - Un **Centro de Control Privilegiado** (Root / Shizuku / `WRITE_SECURE_SETTINGS`) con validación estricta anti-inyección, perfiles del sistema, gestión de módulos Magisk/KernelSU/APatch y restauración segura a valores de fábrica.
+- **Accesibilidad contextual y bilingüe:** toda la interfaz se adapta automáticamente a **Español** o **English** (con selector en **Ajustes → General**) y explica cada botón, chip, icono, pestaña o tile rápido al **mantenerlo presionado**.
 
 ---
 
 ## Características principales
 
 ### Launcher, Inicio y Productividad
-- **Inicio multipágina (`HorizontalPager`):** crea, renombra, reordena o elimina pantallas, con barra de atajos Linux/VNC dedicada.
-- **Widgets Android reales (`AppWidgetHost`) + Widget propio:** selector buscable de widgets de todas las apps instaladas y widget nativo `BrowKnowQuickWidgetProvider` (accesos directos a Terminal, Escritorio VNC, Ajustes y estado en vivo del servidor HTTP).
-- **Personalización profunda:** arrastre continuo (*Drag & Drop*) en la cuadrícula + botones accesibles `←`/`→`, formas de iconos (`Squircle`, `Círculo`, `Redondeado`, `Gota`), tamaño configurable del dock (`3–6`), densidad, etiquetas, gestos personalizables y respaldo JSON (sin contraseñas).
+- **Inicio multipágina (`HorizontalPager`):** crea, renombra, reordena o elimina pantallas, con barra de atajos Linux/VNC dedicada y tarjetas informativas de sistema.
+- **Widgets Android reales (`AppWidgetHost`) + Widget propio:** selector buscable de widgets de todas las apps instaladas y widget nativo `BrowKnowQuickWidgetProvider` (accesos directos a Terminal, Escritorio VNC, Ajustes y estado en vivo del servidor HTTP, traducido en `values/` y `values-en/`).
+- **Personalización profunda:** arrastre continuo (*Drag & Drop*) en la cuadrícula + botones accesibles `←`/`→`, formas de iconos (`Squircle`, `Círculo`, `Redondeado`, `Gota`), tamaño configurable del dock (`3–6`), densidad, etiquetas, gestos personalizables, bloqueo biométrico por app y respaldo JSON (sin contraseñas).
 - **Modos de trabajo (Workspaces):** presets completos (*Diario*, *Desarrollo*, *Escritorio*) y personalizados que cambian forma de iconos, dock, columnas, tema de terminal, perfil de rendimiento y audio en un toque.
 - **Búsqueda global:** acceso unificado a apps internas/Android, páginas del Inicio, archivos recientes, perfiles VNC y comandos de terminal.
-- **Asistente guiado de 6 pasos:** bienvenida, auditoría de permisos, motor/privilegios, descarga de rootfs Linux, estilo/widgets y resumen.
+- **Asistente guiado e información integrada:** onboarding en 6 pasos (bienvenida, permisos guiados, motor/privilegios, descarga de rootfs Linux, estilo/widgets y resumen) junto con una tarjeta de **Información y guía** en **Ajustes → General**.
 
 ### Terminal, Archivos, Red y Seguridad
 - **Terminal real (`ProcessBuilder` / PTY):** soporte `sh`/`su` y `proot:<cmd>`, 5 temas de color (*Default*, *Dracula*, *Nord*, *Solarized*, *Matrix*), historial persistente, autocompletado en vivo, búsqueda en salida, snippets reutilizables y exportación de logs (`.txt` vía SAF).
@@ -63,7 +66,19 @@
 - **Servidor HTTP local + Código QR puro en Kotlin:** comparte carpetas por LAN sin dependencias externas, generando códigos QR Model 2 (EC-L) directamente en pantalla.
 - **Monitor de red y túneles SSH:** lectura de IPs locales, puertos TCP activos (`/proc/net/tcp`), perfiles de túnel SSH (sin contraseñas) y **gestor de claves SSH (`Ed25519` / `RSA-2048`)** con almacenamiento privado, huella `SHA256:` y protección biométrica (`BiometricPrompt`).
 - **Automatización y mantenimiento Linux:** scripts de arranque (`ON_DESKTOP_START`, `ON_MANUAL`, `ON_CHARGING`), copias de seguridad `.tar.gz` del rootfs y limpieza de caché APT.
-- **Centro de diagnósticos:** registro persistente del último fallo (`last_crash.txt`), auditoría de compatibilidad Android 14–16 y perfilador de batería/temperatura.
+- **Centro de diagnósticos:** registro persistente del último fallo (`last_crash.txt`), 11 sondas reales del dispositivo, auditoría de compatibilidad Android 14–16+ y perfilador de batería/temperatura.
+
+---
+
+## Ayuda interactiva e idioma bilingüe (ES / EN)
+
+- **Tooltips universales por pulsación larga (`design/UiTooling.kt` + `platform/ActionTooltipRegistry.kt`):**
+  - Mantener presionado cualquier `Button`, `OutlinedButton`, `TextButton`, `IconButton`, `FilterChip`, `Tab`, fila de ajuste o tile del panel rápido abre un recuadro flotante no destructivo que explica qué hace exactamente el control y qué privilegios o efectos implica.
+  - Incluye más de un centenar de descripciones exactas y reglas dinámicas bilingües para botones generados en vivo (apps, resoluciones, tasas de refresco, páginas del Inicio, DNS, carpetas).
+- **Internacionalización completa (`platform/AppI18n.kt` + `AppTranslations.kt` + `AppTranslationsCatalog.kt`):**
+  - **Detección automática del sistema:** usa **Español** cuando el idioma del dispositivo es español (`es`) y **English** para cualquier otro idioma configurado en Android.
+  - **Cambio instantáneo sin reiniciar:** selector **Automático (Sistema) / Español / Inglés** en **Ajustes → General** con persistencia en preferencias.
+  - **Cobertura integral:** traduce pantallas Compose, pestañas, tarjetas de onboarding, sondas de compatibilidad y diagnóstico, notificaciones del servicio en primer plano (`BrowKnowForegroundService`), respuestas de `PrivilegedDeviceController`/`SystemUiTuner` y textos del widget nativo (`res/values-en/strings.xml`).
 
 ---
 
@@ -82,7 +97,7 @@
 
 ## Control privilegiado
 
-BrowKnow detecta dinámicamente el nivel real de privilegios disponible (**Root `su`**, **Shizuku Binder**, **`WRITE_SECURE_SETTINGS` vía ADB** o **Solo lectura**) y adapta cada acción en **Ajustes → Barra Sistema** y **Ajustes → Privilegios**:
+BrowKnow detecta dinámicamente el nivel real de privilegios disponible (**Root `su`**, **Shizuku Binder**, **`WRITE_SECURE_SETTINGS` vía ADB** o **Solo lectura**) y adapta cada acción en **Ajustes → Barra Sistema** y **Ajustes → Privilegios** (cada botón incluye su explicación al mantenerlo pulsado):
 
 | Sección | Controles reales incluidos | Canal requerido |
 | --- | --- | --- |
@@ -112,6 +127,7 @@ flowchart TB
     subgraph UI["Capa UI · Jetpack Compose (Material 3)"]
         SHELL["Shell & Home<br/>(HorizontalPager, Dock, Drag&Drop, Widgets, Shade)"]
         APPS["Apps Integradas<br/>(LinuxDesktop VNC, Terminal, Files, Pro Panel, Privilegios)"]
+        DESIGN["Design & UX Layer<br/>(UiTooling Long-Press Tooltips · AppI18n ES/EN)"]
     end
 
     subgraph STATE["Capa de Estado"]
@@ -122,6 +138,7 @@ flowchart TB
         PRIV["PrivilegedDeviceController & SystemUiTuner<br/>(Validación estricta · su / Shizuku / ADB)"]
         VNC["RfbVncClient & LinuxAudioBridge<br/>(Auto-fit, Reconnect, Macros, Multi-session)"]
         NET["LocalHttpFileServer · QrCodeMatrix · SshKeyManager<br/>(BiometricPrompt · LAN Share)"]
+        I18N["AppTranslations + ActionTooltipRegistry<br/>(Auto-locale ES/EN + Tooltips contextuales)"]
         DISTRO["LinuxDistroManager & RootfsMaintenance<br/>(HTTPS · SHA-256 · XZ/GZIP/TAR · dpkg repair)"]
     end
 
@@ -131,6 +148,9 @@ flowchart TB
         ROOTFS["noBackupFilesDir/rootfs<br/>(Debian / Ubuntu / Alpine)"]
     end
 
+    SHELL --> DESIGN
+    APPS --> DESIGN
+    DESIGN --> I18N
     SHELL --> VM
     APPS --> VM
     VM --> PRIV
@@ -157,28 +177,38 @@ flowchart TB
 │   ├── ARCHITECTURE.md                # Arquitectura detallada por capas
 │   └── PRIVILEGED_GUIDE.md            # Guía de Root, Shizuku, ADB, RRO y DNS
 ├── app/
-│   ├── build.gradle.kts
+│   ├── build.gradle.kts               # compileSdk/targetSdk 37 · minSdk 24
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
 │       │   ├── assets/modules/        # browknow-systemui-rro.zip incluido
 │       │   ├── jniLibs/               # arm64-v8a & x86_64 (ELF 16 KB)
-│       │   ├── res/                   # Layouts de AppWidget, XML, iconos
+│       │   ├── res/                   # Layouts de AppWidget, values/ + values-en/
 │       │   └── java/com/browknow/launcher/
 │       │       ├── apps/              # Desktop VNC, Terminal, Files, Pro, Privilegios...
-│       │       ├── bridge/            # Modelos de capacidades y estado
-│       │       ├── design/            # Componentes glassmorphic y fondos
+│       │       ├── bridge/            # Modelos, SeedData, Compliance y DiagnosticsEngine
+│       │       ├── design/            # UiTooling (tooltips + i18n), Primitives, Wallpapers
 │       │       ├── layout/            # Métricas adaptativas (móvil/tablet/plegable)
-│       │       ├── platform/          # Controladores nativos, VNC, QR, SSH, Privilegios
+│       │       ├── platform/          # Nativos, VNC, QR, SSH, Privilegios, AppI18n, Tooltips
 │       │       ├── shell/             # BrowKnowApp, Home, Dock, Shade, Onboarding
 │       │       ├── state/             # ViewModel, UiState y persistencia
 │       │       └── ui/theme/          # Paleta, tipografía y tema M3
 │       └── test/java/com/browknow/launcher/
+│           ├── ExampleUnitTest.kt
+│           ├── ExampleRobolectricTest.kt
+│           ├── ExpansionCoreUnitTest.kt
 │           ├── ExpansionFeaturesUnitTest.kt
-│           ├── ProFeaturesUnitTest.kt
 │           ├── HighImpactFeaturesUnitTest.kt
-│           └── PrivilegedControlUnitTest.kt
-├── native/browknow-core/              # Rust staticlib + puente JNI en C
+│           ├── LocalizationAndTooltipUnitTest.kt
+│           ├── PrivilegedControlUnitTest.kt
+│           ├── ProFeaturesUnitTest.kt
+│           ├── StartupSmokeRobolectricTest.kt
+│           ├── UpgradeLaunchRobolectricTest.kt
+│           └── VncClientUnitTest.kt
+├── native/
+│   ├── README_NATIVE.md               # Guía de binarios 16 KB y compilación cruzada
+│   ├── build_16kb_libs.sh             # Script de compilación arm64-v8a / x86_64
+│   └── browknow-core/                 # Rust staticlib + puente JNI en C
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -190,7 +220,7 @@ flowchart TB
 
 ## Librerías nativas precompiladas (16 KB / W^X)
 
-Compiladas con **Android NDK r27.2 (`27.2.12479018`)** y **Rust `1.100.1`** usando `-Wl,-z,max-page-size=16384`, verificadas con `llvm-readelf -l` (`LOAD` align `0x4000`):
+Compiladas con **Android NDK r27.2 (`27.2.12479018`)** y **Rust `1.100.1`** usando `-Wl,-z,max-page-size=16384`, verificadas en CI con `llvm-readelf -l` (`LOAD` align `0x4000`):
 
 | Librería | ABIs | Origen | Función |
 | --- | --- | --- | --- |
@@ -198,6 +228,8 @@ Compiladas con **Android NDK r27.2 (`27.2.12479018`)** y **Rust `1.100.1`** usan
 | `libtalloc.so` | `arm64-v8a`, `x86_64` | Samba talloc 2.4.2 | Dependencia de memoria de `proot` |
 | `libproot.so` | `arm64-v8a`, `x86_64` | Termux `proot` PIE | Emulación de `chroot`/binds en espacio de usuario (`RUNPATH: $ORIGIN`) |
 | `libproot-loader.so` | `arm64-v8a`, `x86_64` | `proot` static loader | Cargador freestanding para `execve` dentro de `proot` |
+
+> Consulta [native/README_NATIVE.md](native/README_NATIVE.md) para detalles de compilación cruzada local.
 
 ---
 
@@ -219,6 +251,7 @@ Todas las descargas utilizan **HTTPS**, validan el digest **SHA-256** antes de e
 ### Requisitos
 - **JDK 21** (Temurin recomendado)
 - **Android SDK** (`platform-tools`, `build-tools;36.0.0`, `ndk;27.2.12479018`)
+- **Gradle / AGP `9.1.1` · Kotlin `2.4.21`** (gestionado por `./gradlew` y `gradle/libs.versions.toml`)
 - *(Opcional)* **Rust stable** con targets `aarch64-linux-android` y `x86_64-linux-android`
 
 ### Comandos
@@ -231,7 +264,7 @@ cd <tu-repo>
 # Compilar APK debug (las librerías 16 KB ya vienen incluidas)
 ./gradlew :app:assembleDebug
 
-# Ejecutar todas las pruebas unitarias / Robolectric
+# Ejecutar todas las pruebas unitarias / Robolectric (11 suites)
 ./gradlew :app:testDebugUnitTest
 
 # Verificar alineación ELF de 16 KB (0x4000)
@@ -249,18 +282,19 @@ llvm-readelf -l app/src/main/jniLibs/arm64-v8a/libproot.so | grep LOAD
 
 ## Documentación técnica
 
-- [Arquitectura del sistema](docs/ARCHITECTURE.md) — diseño por capas, pipeline VNC/PulseAudio, PTY y binarios de 16 KB.
+- [Arquitectura del sistema](docs/ARCHITECTURE.md) — diseño por capas, tooltips/i18n, pipeline VNC/PulseAudio, PTY y binarios de 16 KB.
 - [Guía de control privilegiado](docs/PRIVILEGED_GUIDE.md) — uso seguro de Root, Shizuku, `WRITE_SECURE_SETTINGS`, módulo RRO, DNS privado y rollback.
+- [Librerías nativas (16 KB / W^X)](native/README_NATIVE.md) — inventario real de `.so`, compilación cruzada y verificación ELF.
 - [Registro de cambios](CHANGELOG.md) — historial completo de mejoras.
 - [Política de seguridad](SECURITY.md) — modelo de amenazas, validación de entradas y claves SSH.
-- [Guía de contribución](CONTRIBUTING.md) — flujo de trabajo y convenciones.
+- [Guía de contribución](CONTRIBUTING.md) — flujo de trabajo, reglas de UI (`design.*`), i18n y convenciones.
 
 ---
 
 ## Limitaciones conocidas
 
 - El APK **no incluye** un rootfs Linux preempaquetado; se descarga o importa desde el asistente o **Sesión**.
-- `chroot` nativo en Android 10–16 requiere **Root (`uid=0`)** o `unprivileged_userns_clone` habilitado por el kernel.
+- `chroot` nativo en Android 10–16+ requiere **Root (`uid=0`)** o `unprivileged_userns_clone` habilitado por el kernel.
 - Los módulos en `/data/adb/modules`, el cambio de **governor CPU** y el menú de reinicio avanzado requieren **Root (`su`)**.
 - En algunos dispositivos OEM, los límites de tasa de refresco o `wm size` pueden requerir reinicio o ser ignorados por el compositor del fabricante.
 

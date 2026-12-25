@@ -20,10 +20,11 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.browknow.launcher.design.Icon
+import com.browknow.launcher.design.IconButton
+import com.browknow.launcher.design.Text
+import com.browknow.launcher.design.longPressInfoCard
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ fun StatusBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .longPressInfoCard(label = "Abrir panel rápido")
             .clickable(onClick = onOpenShade)
             .padding(horizontal = m.pad, vertical = 4.dp)
             .testTag("status_bar"),
