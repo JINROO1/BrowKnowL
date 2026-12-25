@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,14 +54,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,11 +76,19 @@ import com.browknow.launcher.bridge.HomeFolder
 import com.browknow.launcher.design.GlassCard
 import com.browknow.launcher.design.SquircleAppIcon
 import com.browknow.launcher.layout.LocalAdaptiveMetrics
+import com.browknow.launcher.platform.DEFAULT_HOME_PAGE_ID
+import com.browknow.launcher.platform.HomeGestureAction
+import com.browknow.launcher.platform.HomePage
 import com.browknow.launcher.platform.InstalledAndroidApp
+import com.browknow.launcher.platform.LauncherExpansionStore
+import com.browknow.launcher.platform.LauncherProStore
+import com.browknow.launcher.platform.LinuxShortcut
+import com.browknow.launcher.platform.LinuxShortcutKind
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAndroid
 import com.browknow.launcher.ui.theme.BkCyan
 import com.browknow.launcher.ui.theme.LocalBrowKnowColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeSurface(
@@ -101,10 +116,57 @@ fun HomeSurface(
     modifier: Modifier = Modifier
 ) {
     val m = LocalAdaptiveMetrics.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var showManagePagesDialog by remember { mutableStateOf(false) }
+    var showCreateShortcutDialog by remember { mutableStateOf(false) }
 
-    val visibleHomeApps = remember(state.homeApps, state.hiddenInternalApps) {
-        state.homeApps.filterNot { it in state.hiddenInternalApps }
+    val configVersion by LauncherExpansionStore.configVersion.collectAsStateWithLifecycle()
+    val proVersion by LauncherProStore.version.collectAsStateWithLifecycle()
+    val requestedPageId by LauncherExpansionStore.requestedHomePageId.collectAsStateWithLifecycle()
+
+    var pages by remember { mutableStateOf(LauncherExpansionStore.loadPages(ctx)) }
+    var hostedWidgets by remember { mutableStateOf(LauncherExpansionStore.loadHostedWidgets(ctx)) }
+    var shortcuts by remember { mutableStateOf(LauncherExpansionStore.loadShortcuts(ctx)) }
+    val gestures = remember(configVersion) { LauncherExpansionStore.loadGestures(ctx) }
+    val gridCfg = remember(configVersion) { LauncherExpansionStore.loadGrid(ctx) }
+    val iconShape = remember(proVersion) { LauncherProStore.loadIconShape(ctx) }
+    val homeOrder = remember(proVersion) { LauncherProStore.loadHomeAppOrder(ctx) }
+    var reorderMode by remember { mutableStateOf(false) }
+
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size.coerceAtLeast(1) })
+    val activePageIndex = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+    val activePageId = pages.getOrNull(activePageIndex)?.id ?: DEFAULT_HOME_PAGE_ID
+
+    LaunchedEffect(configVersion) {
+        pages = LauncherExpansionStore.loadPages(ctx)
+        hostedWidgets = LauncherExpansionStore.loadHostedWidgets(ctx)
+        shortcuts = LauncherExpansionStore.loadShortcuts(ctx)
+    }
+
+    LaunchedEffect(requestedPageId, pages) {
+        val target = requestedPageId ?: return@LaunchedEffect
+        val idx = pages.indexOfFirst { it.id == target }
+        if (idx >= 0) {
+            LauncherExpansionStore.consumeRequestedHomePage()
+            pagerState.animateScrollToPage(idx)
+        } else {
+            LauncherExpansionStore.consumeRequestedHomePage()
+        }
+    }
+
+    val widgetController = rememberHomeWidgetController(
+        pages = pages,
+        currentPageId = activePageId,
+        hostedWidgets = hostedWidgets,
+        onWidgetsChanged = { hostedWidgets = it },
+        onToast = { /* lightweight inline feedback via state */ }
+    )
+
+    val visibleHomeApps = remember(state.homeApps, state.hiddenInternalApps, homeOrder) {
+        val filtered = state.homeApps.filterNot { it in state.hiddenInternalApps }
+        LauncherProStore.applySavedOrder(filtered, homeOrder) { it.name }
     }
     val pinnedDeviceResolved = remember(state.pinnedDeviceApps, state.installedApps, state.hiddenDeviceApps) {
         val byPkg = state.installedApps.associateBy { it.packageName }
@@ -113,21 +175,121 @@ fun HomeSurface(
             .mapNotNull { byPkg[it] }
     }
 
-    val gestureModifier = Modifier.pointerInput(Unit) {
-        var total = 0f
-        detectVerticalDragGestures(
-            onDragStart = { total = 0f },
-            onDragEnd = {
-                if (total < -75f) onOpenDrawer()
-                else if (total > 75f) onOpenShade()
-            },
-            onVerticalDrag = { _, dragAmount -> total += dragAmount }
-        )
+    fun dispatchGesture(action: HomeGestureAction) {
+        when (action) {
+            HomeGestureAction.NONE -> Unit
+            HomeGestureAction.DRAWER -> onOpenDrawer()
+            HomeGestureAction.SHADE -> onOpenShade()
+            HomeGestureAction.GLOBAL_SEARCH -> LauncherExpansionStore.setGlobalSearchOpen(true)
+            HomeGestureAction.TERMINAL -> onOpenApp(AppId.TERMINAL)
+            HomeGestureAction.DESKTOP -> onOpenApp(AppId.DESKTOP)
+            HomeGestureAction.LOCK -> onLock()
+        }
     }
 
-    if (m.widgetColumn) {
+    fun launchShortcut(sc: LinuxShortcut) {
+        if (sc.kind == LinuxShortcutKind.VNC_PROFILE) {
+            LauncherExpansionStore.requestOpenVncProfile(sc.target)
+            onOpenApp(AppId.DESKTOP)
+        } else {
+            LauncherExpansionStore.requestRunTerminalCmd(sc.target)
+            onOpenApp(AppId.TERMINAL)
+        }
+    }
+
+    val gestureModifier = Modifier
+        .pointerInput(gestures) {
+            var total = 0f
+            detectVerticalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = {
+                    if (total < -75f) dispatchGesture(gestures.swipeUp)
+                    else if (total > 75f) dispatchGesture(gestures.swipeDown)
+                },
+                onVerticalDrag = { _, dragAmount -> total += dragAmount }
+            )
+        }
+        .pointerInput(gestures) {
+            detectTapGestures(onDoubleTap = { dispatchGesture(gestures.doubleTap) })
+        }
+
+    val effectiveCols = gridCfg.columns.coerceIn(3, 6).let { if (m.widgetColumn) maxOf(it, m.cols) else it }.coerceIn(3, 8)
+
+    Column(modifier = modifier.fillMaxSize()) {
+        HomePagerIndicatorRow(
+            pages = pages,
+            currentIndex = activePageIndex,
+            onSelectPage = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+            onAddPage = {
+                val newPage = HomePage("page_${System.currentTimeMillis()}", "Pantalla ${pages.size + 1}")
+                val updated = pages + newPage
+                pages = updated
+                LauncherExpansionStore.savePages(ctx, updated)
+                scope.launch { pagerState.animateScrollToPage(updated.lastIndex) }
+            },
+            onAddWidget = { widgetController.openPicker() },
+            onAddShortcut = { showCreateShortcutDialog = true },
+            onManagePages = { showManagePagesDialog = true }
+        )
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { pageIdx ->
+            val page = pages.getOrNull(pageIdx) ?: HomePage(DEFAULT_HOME_PAGE_ID, "Principal")
+            val pageWidgets = remember(hostedWidgets, page.id) { hostedWidgets.filter { it.pageId == page.id } }
+            val pageShortcuts = remember(shortcuts, page.id) { shortcuts.filter { it.pageId == page.id } }
+
+            if (pageIdx > 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().then(gestureModifier),
+                    contentPadding = PaddingValues(horizontal = m.pad, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (pageShortcuts.isNotEmpty()) {
+                        item {
+                            LinuxShortcutsStrip(
+                                shortcuts = pageShortcuts,
+                                onLaunch = ::launchShortcut,
+                                onDelete = { sc ->
+                                    val updated = shortcuts.filterNot { it.id == sc.id }
+                                    shortcuts = updated
+                                    LauncherExpansionStore.saveShortcuts(ctx, updated)
+                                }
+                            )
+                        }
+                    }
+                    if (pageWidgets.isNotEmpty()) {
+                        item {
+                            HostedAndroidWidgetsBlock(
+                                widgets = pageWidgets,
+                                pages = pages,
+                                controller = widgetController
+                            )
+                        }
+                    }
+                    if (pageWidgets.isEmpty() && pageShortcuts.isEmpty()) {
+                        item {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(page.title, color = LocalBrowKnowColors.current.tx, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("Agrega widgets de cualquier aplicación instalada o atajos directos de Linux/VNC a esta pantalla.", color = LocalBrowKnowColors.current.tx2, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { widgetController.openPicker() }) { Text("Añadir widget") }
+                                        OutlinedButton(onClick = { showCreateShortcutDialog = true }) { Text("Atajo Linux") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (m.widgetColumn) {
         Row(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .then(gestureModifier)
                 .padding(horizontal = m.pad, vertical = m.gap),
@@ -155,7 +317,8 @@ fun HomeSurface(
                         onOpenWidgetConfig = onOpenWidgetConfig,
                         onOpenWallpaperSettings = onOpenWallpaperSettings,
                         onOpenStudio = onOpenStudio,
-                        onCreateFolderClick = { showCreateFolderDialog = true }
+                        onCreateFolderClick = { showCreateFolderDialog = true },
+                        onToggleReorderClick = { reorderMode = !reorderMode }
                     )
                 }
             }
@@ -185,8 +348,17 @@ fun HomeSurface(
                 item {
                     AppGridSection(
                         apps = visibleHomeApps,
-                        cols = m.cols.coerceIn(3, 8),
+                        cols = effectiveCols.coerceIn(3, 8),
                         state = state,
+                        iconSizeDp = gridCfg.iconSizeDp,
+                        showLabels = gridCfg.showLabels,
+                        shapeStyle = iconShape,
+                        reorderMode = reorderMode,
+                        onToggleReorder = { reorderMode = !reorderMode },
+                        onMoveApp = { from, to ->
+                            val moved = LauncherProStore.moveItem(visibleHomeApps, from, to)
+                            LauncherProStore.saveHomeAppOrder(ctx, moved.map { it.name })
+                        },
                         onOpenApp = onOpenApp,
                         onLongPressApp = onLongPressApp
                     )
@@ -196,7 +368,7 @@ fun HomeSurface(
         }
     } else if (m.shortHeight) {
         LazyColumn(
-            modifier = modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
+            modifier = Modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
             contentPadding = PaddingValues(horizontal = m.pad, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -205,7 +377,8 @@ fun HomeSurface(
                     onOpenWidgetConfig = onOpenWidgetConfig,
                     onOpenWallpaperSettings = onOpenWallpaperSettings,
                     onOpenStudio = onOpenStudio,
-                    onCreateFolderClick = { showCreateFolderDialog = true }
+                    onCreateFolderClick = { showCreateFolderDialog = true },
+                    onToggleReorderClick = { reorderMode = !reorderMode }
                 )
             }
             if (state.folders.isNotEmpty()) {
@@ -229,8 +402,10 @@ fun HomeSurface(
             item {
                 AppGridSection(
                     apps = visibleHomeApps,
-                    cols = m.cols.coerceIn(4, 8),
+                    cols = effectiveCols.coerceIn(4, 8),
                     state = state,
+                    iconSizeDp = gridCfg.iconSizeDp,
+                    showLabels = gridCfg.showLabels,
                     onOpenApp = onOpenApp,
                     onLongPressApp = onLongPressApp
                 )
@@ -238,7 +413,7 @@ fun HomeSurface(
         }
     } else {
         LazyColumn(
-            modifier = modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
+            modifier = Modifier.fillMaxSize().then(gestureModifier).testTag("home_feed_list"),
             contentPadding = PaddingValues(horizontal = m.pad, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(m.gap * 1.05f)
         ) {
@@ -259,7 +434,8 @@ fun HomeSurface(
                     onOpenWidgetConfig = onOpenWidgetConfig,
                     onOpenWallpaperSettings = onOpenWallpaperSettings,
                     onOpenStudio = onOpenStudio,
-                    onCreateFolderClick = { showCreateFolderDialog = true }
+                    onCreateFolderClick = { showCreateFolderDialog = true },
+                    onToggleReorderClick = { reorderMode = !reorderMode }
                 )
             }
             if (state.folders.isNotEmpty()) {
@@ -280,17 +456,98 @@ fun HomeSurface(
                     )
                 }
             }
+            if (pageShortcuts.isNotEmpty()) {
+                item {
+                    LinuxShortcutsStrip(
+                        shortcuts = pageShortcuts,
+                        onLaunch = ::launchShortcut,
+                        onDelete = { sc ->
+                            val updated = shortcuts.filterNot { it.id == sc.id }
+                            shortcuts = updated
+                            LauncherExpansionStore.saveShortcuts(ctx, updated)
+                        }
+                    )
+                }
+            }
+            if (pageWidgets.isNotEmpty()) {
+                item {
+                    HostedAndroidWidgetsBlock(
+                        widgets = pageWidgets,
+                        pages = pages,
+                        controller = widgetController
+                    )
+                }
+            }
             item {
                 AppGridSection(
                     apps = visibleHomeApps,
-                    cols = m.cols.coerceIn(3, 6),
+                    cols = effectiveCols.coerceIn(3, 6),
                     state = state,
+                    iconSizeDp = gridCfg.iconSizeDp,
+                    showLabels = gridCfg.showLabels,
+                    shapeStyle = iconShape,
+                    reorderMode = reorderMode,
+                    onToggleReorder = { reorderMode = !reorderMode },
+                    onMoveApp = { from, to ->
+                        val moved = LauncherProStore.moveItem(visibleHomeApps, from, to)
+                        LauncherProStore.saveHomeAppOrder(ctx, moved.map { it.name })
+                    },
                     onOpenApp = onOpenApp,
                     onLongPressApp = onLongPressApp
                 )
             }
             item { DrawerHintRow(onOpenDrawer) }
         }
+            }
+        }
+    }
+
+    if (showManagePagesDialog) {
+        ManageHomePagesDialog(
+            pages = pages,
+            onRenamePage = { id, newTitle ->
+                val updated = pages.map { if (it.id == id) it.copy(title = newTitle) else it }
+                pages = updated
+                LauncherExpansionStore.savePages(ctx, updated)
+            },
+            onDeletePage = { id ->
+                if (id == DEFAULT_HOME_PAGE_ID || pages.size <= 1) return@ManageHomePagesDialog
+                val updated = pages.filterNot { it.id == id }
+                pages = updated
+                LauncherExpansionStore.savePages(ctx, updated)
+                // Reassign orphaned widgets/shortcuts to primary page
+                val movedWidgets = hostedWidgets.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
+                hostedWidgets = movedWidgets
+                LauncherExpansionStore.saveHostedWidgets(ctx, movedWidgets)
+                val movedSc = shortcuts.map { if (it.pageId == id) it.copy(pageId = DEFAULT_HOME_PAGE_ID) else it }
+                shortcuts = movedSc
+                LauncherExpansionStore.saveShortcuts(ctx, movedSc)
+            },
+            onAddPage = { title ->
+                val updated = pages + HomePage("page_${System.currentTimeMillis()}", title)
+                pages = updated
+                LauncherExpansionStore.savePages(ctx, updated)
+            },
+            onMovePage = { from, to ->
+                val moved = LauncherProStore.moveItem(pages, from, to)
+                pages = moved
+                LauncherExpansionStore.savePages(ctx, moved)
+            },
+            onDismiss = { showManagePagesDialog = false }
+        )
+    }
+
+    if (showCreateShortcutDialog) {
+        CreateLinuxShortcutDialog(
+            pageId = activePageId,
+            onCreate = { sc ->
+                val updated = shortcuts + sc
+                shortcuts = updated
+                LauncherExpansionStore.saveShortcuts(ctx, updated)
+                showCreateShortcutDialog = false
+            },
+            onDismiss = { showCreateShortcutDialog = false }
+        )
     }
 
     if (showCreateFolderDialog) {
@@ -352,7 +609,8 @@ private fun HomeQuickActionsRow(
     onOpenWidgetConfig: () -> Unit,
     onOpenWallpaperSettings: () -> Unit,
     onOpenStudio: () -> Unit,
-    onCreateFolderClick: () -> Unit
+    onCreateFolderClick: () -> Unit,
+    onToggleReorderClick: () -> Unit = {}
 ) {
     val c = LocalBrowKnowColors.current
     Row(
@@ -379,6 +637,17 @@ private fun HomeQuickActionsRow(
                 Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, tint = BkCyan, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("+ Carpeta", color = c.tx, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = c.glassPanel,
+            modifier = Modifier.clickable(onClick = onToggleReorderClick).testTag("home_reorder_button")
+        ) {
+            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Edit, contentDescription = null, tint = BkCyan, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Ordenar", color = c.tx, style = MaterialTheme.typography.labelMedium)
             }
         }
         Surface(
@@ -644,28 +913,73 @@ private fun AppGridSection(
     apps: List<AppId>,
     cols: Int,
     state: LauncherUiState,
+    iconSizeDp: Int = 52,
+    showLabels: Boolean = true,
+    shapeStyle: com.browknow.launcher.platform.IconShapeStyle = com.browknow.launcher.platform.IconShapeStyle.SQUIRCLE,
+    reorderMode: Boolean = false,
+    onToggleReorder: () -> Unit = {},
+    onMoveApp: (Int, Int) -> Unit = { _, _ -> },
     onOpenApp: (AppId) -> Unit,
     onLongPressApp: (AppId) -> Unit
 ) {
     val m = LocalAdaptiveMetrics.current
+    val c = LocalBrowKnowColors.current
+    val resolvedIcon = iconSizeDp.coerceIn(38, 72).dp
     val rows = apps.chunked(cols)
     Column(verticalArrangement = Arrangement.spacedBy(m.gap * 1.1f)) {
-        rows.forEach { rowApps ->
+        if (reorderMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Modo ordenar: mueve iconos", color = BkCyan, style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = onToggleReorder) { Text("Listo") }
+            }
+        }
+        rows.forEachIndexed { rowIdx, rowApps ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                rowApps.forEach { app ->
+                rowApps.forEachIndexed { colIdx, app ->
+                    val globalIdx = rowIdx * cols + colIdx
                     val badge = when (app) {
                         AppId.MESSAGES -> state.unreadMessagesCount
                         AppId.PACKAGES -> state.availableUpdatesCount
                         else -> 0
                     }
-                    SquircleAppIcon(
-                        app = app,
-                        iconSize = m.iconTarget,
-                        badgeCount = badge,
-                        onClick = { onOpenApp(app) },
-                        onLongClick = { onLongPressApp(app) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        SquircleAppIcon(
+                            app = app,
+                            iconSize = resolvedIcon,
+                            showLabel = showLabels,
+                            badgeCount = badge,
+                            shapeStyle = shapeStyle,
+                            onClick = {
+                                if (reorderMode && globalIdx > 0) onMoveApp(globalIdx, globalIdx - 1)
+                                else onOpenApp(app)
+                            },
+                            onLongClick = {
+                                if (reorderMode) onToggleReorder()
+                                else onLongPressApp(app)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (reorderMode) {
+                            Row(horizontalArrangement = Arrangement.Center) {
+                                FilterChip(
+                                    selected = false,
+                                    enabled = globalIdx > 0,
+                                    onClick = { onMoveApp(globalIdx, globalIdx - 1) },
+                                    label = { Text("←") }
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    enabled = globalIdx < apps.lastIndex,
+                                    onClick = { onMoveApp(globalIdx, globalIdx + 1) },
+                                    label = { Text("→") }
+                                )
+                            }
+                        }
+                    }
                 }
                 repeat(cols - rowApps.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
@@ -699,6 +1013,14 @@ fun AdaptiveDock(
 ) {
     val c = LocalBrowKnowColors.current
     val m = LocalAdaptiveMetrics.current
+    val ctx = LocalContext.current
+    val proVersion by LauncherProStore.version.collectAsStateWithLifecycle()
+    val iconShape = remember(proVersion) { LauncherProStore.loadIconShape(ctx) }
+    val dockMax = remember(proVersion) { LauncherProStore.loadDockMaxIcons(ctx) }
+    val dockOrder = remember(proVersion) { LauncherProStore.loadDockAppOrder(ctx) }
+    val orderedDockApps = remember(apps, dockOrder, dockMax) {
+        LauncherProStore.applySavedOrder(apps, dockOrder) { it.name }.take(dockMax)
+    }
     if (isRail) {
         GlassCard(modifier = modifier.fillMaxHeight().width(m.railWidth).padding(vertical = m.gap, horizontal = 6.dp), cornerRadius = 26.dp) {
             Column(modifier = Modifier.fillMaxSize().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
@@ -706,13 +1028,13 @@ fun AdaptiveDock(
                     Icon(Icons.Rounded.Apps, contentDescription = "Todas las apps", tint = c.accent)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    apps.take(4).forEach { app ->
+                    orderedDockApps.forEach { app ->
                         val badge = when (app) {
                             AppId.MESSAGES -> unreadMessages
                             AppId.PACKAGES -> updatesCount
                             else -> 0
                         }
-                        SquircleAppIcon(app = app, iconSize = 48.dp, showLabel = false, badgeCount = badge, onClick = { onOpenApp(app) })
+                        SquircleAppIcon(app = app, iconSize = 48.dp, showLabel = false, badgeCount = badge, shapeStyle = iconShape, onClick = { onOpenApp(app) })
                     }
                 }
                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(BkAndroid))
@@ -724,13 +1046,13 @@ fun AdaptiveDock(
                 IconButton(onClick = onOpenDrawer, modifier = Modifier.testTag("dock_drawer_button")) {
                     Icon(Icons.Rounded.Apps, contentDescription = "Todas las apps", tint = c.accent)
                 }
-                apps.take(4).forEach { app ->
+                orderedDockApps.forEach { app ->
                     val badge = when (app) {
                         AppId.MESSAGES -> unreadMessages
                         AppId.PACKAGES -> updatesCount
                         else -> 0
                     }
-                    SquircleAppIcon(app = app, iconSize = 48.dp, showLabel = false, badgeCount = badge, onClick = { onOpenApp(app) })
+                    SquircleAppIcon(app = app, iconSize = 48.dp, showLabel = false, badgeCount = badge, shapeStyle = iconShape, onClick = { onOpenApp(app) })
                 }
             }
         }

@@ -40,9 +40,13 @@ object RealNotificationBus {
     private val _listenerConnected = MutableStateFlow(false)
     val listenerConnected: StateFlow<Boolean> = _listenerConnected.asStateFlow()
 
+    private val _vncStopSignal = MutableStateFlow(0L)
+    val vncStopSignal: StateFlow<Long> = _vncStopSignal.asStateFlow()
+
     fun setServiceRunning(running: Boolean) { _serviceRunning.value = running }
     fun setListenerConnected(connected: Boolean) { _listenerConnected.value = connected }
     fun updateNotifications(list: List<RealDeviceNotification>) { _notifications.value = list }
+    fun emitVncStop() { _vncStopSignal.value = System.currentTimeMillis() }
 }
 
 class BrowKnowForegroundService : Service() {
@@ -58,17 +62,42 @@ class BrowKnowForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_STOP_VNC) {
+            RealNotificationBus.emitVncStop()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            RealNotificationBus.setServiceRunning(false)
+            return START_NOT_STICKY
+        }
+        val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
+            ?: "BrowKnow Launcher activo"
+        val body = intent?.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
+            ?: "Puente de ejecución y servicios del contenedor en espera"
+        val vncMode = intent?.getBooleanExtra(EXTRA_VNC_MODE, false) == true
+
         val openIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stopIntent = PendingIntent.getService(
+            this, 1,
+            Intent(this, BrowKnowForegroundService::class.java).apply {
+                action = if (vncMode) ACTION_STOP_VNC else ACTION_STOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("BrowKnow Launcher activo")
-            .setContentText("Puente de ejecución y servicios del contenedor en espera")
+            .setContentTitle(title)
+            .setContentText(body)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setOngoing(true)
             .setContentIntent(openIntent)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                if (vncMode) "Detener X11" else "Detener",
+                stopIntent
+            )
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
@@ -108,9 +137,17 @@ class BrowKnowForegroundService : Service() {
         const val CHANNEL_ID = "browknow_runtime_channel"
         const val NOTIF_ID = 4201
         const val ACTION_STOP = "com.aistudio.browknow.ACTION_STOP_SERVICE"
+        const val ACTION_STOP_VNC = "com.aistudio.browknow.ACTION_STOP_VNC"
+        const val EXTRA_TITLE = "bk_title"
+        const val EXTRA_BODY = "bk_body"
+        const val EXTRA_VNC_MODE = "bk_vnc_mode"
 
-        fun start(context: Context) {
-            val intent = Intent(context, BrowKnowForegroundService::class.java)
+        fun start(context: Context, title: String? = null, body: String? = null, vncMode: Boolean = false) {
+            val intent = Intent(context, BrowKnowForegroundService::class.java).apply {
+                if (title != null) putExtra(EXTRA_TITLE, title)
+                if (body != null) putExtra(EXTRA_BODY, body)
+                putExtra(EXTRA_VNC_MODE, vncMode)
+            }
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)

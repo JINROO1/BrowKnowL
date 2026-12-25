@@ -198,6 +198,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     var runtimeRequestedOnStart by rememberSaveable { mutableStateOf(false) }
     var startupPermDismissed by rememberSaveable { mutableStateOf(false) }
     var runtimeFlowDone by remember { mutableStateOf(false) }
+    val globalSearchOpen by com.browknow.launcher.platform.LauncherExpansionStore.requestedGlobalSearch.collectAsStateWithLifecycle()
 
     val runtimePermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -242,7 +243,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
     val showStartupPermOverlay = !state.onboardingVisible && runtimeFlowDone && !startupPermDismissed && hasMissingSpecialPerms
 
     BackHandler(
-        enabled = state.onboardingVisible || showStartupPermOverlay || state.openFolderId != null ||
+        enabled = globalSearchOpen || state.onboardingVisible || showStartupPermOverlay || state.openFolderId != null ||
             state.activeApp != null || state.drawerOpen || state.shadeOpen ||
             state.recentsOpen || state.paletteOpen || state.studioOpen ||
             state.widgetConfigOpen || state.contextMenuApp != null ||
@@ -250,6 +251,7 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
             state.showRootDialog || state.exportedJsonPreview != null
     ) {
         when {
+            globalSearchOpen -> com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
             state.onboardingVisible && state.onboardingStep > 0 -> vm.setOnboardingStep(state.onboardingStep - 1)
             state.onboardingVisible -> vm.completeOnboarding()
             showStartupPermOverlay -> startupPermDismissed = true
@@ -410,6 +412,36 @@ fun BrowKnowRoot(vm: LauncherViewModel = viewModel()) {
                                     onSplitApp = vm::setSplitApp,
                                     onLaunchDeviceApp = vm::launchDeviceApp,
                                     onClose = { vm.setRecentsOpen(false) }
+                                )
+                            }
+                            AnimatedVisibility(visible = globalSearchOpen, enter = fadeIn(), exit = fadeOut()) {
+                                GlobalSearchOverlay(
+                                    state = state,
+                                    pages = remember(globalSearchOpen) { com.browknow.launcher.platform.LauncherExpansionStore.loadPages(ctx) },
+                                    onOpenInternalApp = { app ->
+                                        com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
+                                        openWithBiometricCheck(app)
+                                    },
+                                    onLaunchDeviceApp = { pkg ->
+                                        com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
+                                        vm.launchDeviceApp(pkg)
+                                    },
+                                    onOpenVncProfile = { profId ->
+                                        com.browknow.launcher.platform.LauncherExpansionStore.requestOpenVncProfile(profId)
+                                        com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
+                                        openWithBiometricCheck(AppId.DESKTOP)
+                                    },
+                                    onRunTerminalCmd = { cmd ->
+                                        com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
+                                        openWithBiometricCheck(AppId.TERMINAL)
+                                        vm.submitTerminalCommand(cmd)
+                                    },
+                                    onSelectHomePage = { pageId ->
+                                        com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false)
+                                        vm.goHome()
+                                        com.browknow.launcher.platform.LauncherExpansionStore.requestSelectHomePage(pageId)
+                                    },
+                                    onClose = { com.browknow.launcher.platform.LauncherExpansionStore.setGlobalSearchOpen(false) }
                                 )
                             }
                             AnimatedVisibility(visible = state.paletteOpen, enter = fadeIn(), exit = fadeOut()) {
@@ -787,7 +819,23 @@ private fun RenderAppWindow(
                 onOpenOnboarding = vm::openOnboardingWizard,
                 onSystemUiFeedback = { msg, ok -> vm.showToast(msg, if (ok) "ok" else "warn") },
                 onToggleBiometricUnlock = vm::toggleBiometricUnlock,
-                onToggleBiometricLockedApp = vm::toggleBiometricLockedApp
+                onToggleBiometricLockedApp = vm::toggleBiometricLockedApp,
+                onCreateSmartFolders = {
+                    val existing = state.folders.map { it.name.lowercase() }.toSet()
+                    if ("herramientas" !in existing) {
+                        vm.createHomeFolder("Herramientas", listOf(AppId.TERMINAL, AppId.FILES, AppId.CALC, AppId.NOTES))
+                    }
+                    if ("sistema" !in existing) {
+                        vm.createHomeFolder("Sistema", listOf(AppId.ENGINE, AppId.SESSION, AppId.MONITOR, AppId.SHIZUKU, AppId.SETTINGS))
+                    }
+                    if ("red y web" !in existing) {
+                        vm.createHomeFolder("Red y Web", listOf(AppId.BROWSER, AppId.MESSAGES, AppId.PACKAGES, AppId.DESKTOP))
+                    }
+                },
+                onOpenTerminalWithCmd = { cmd ->
+                    com.browknow.launcher.platform.LauncherExpansionStore.requestRunTerminalCmd(cmd)
+                    vm.openApp(AppId.TERMINAL)
+                }
             )
             AppId.SHIZUKU -> ShizukuApp(
                 state = state,

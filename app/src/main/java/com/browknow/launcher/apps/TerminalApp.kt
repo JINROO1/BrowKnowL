@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Environment
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -70,6 +75,11 @@ import com.browknow.launcher.bridge.TerminalSessionMode
 import com.browknow.launcher.bridge.shortTerminalPath
 import com.browknow.launcher.platform.AnsiTerminalParser
 import com.browknow.launcher.platform.BrowKnowNative
+import com.browknow.launcher.platform.LauncherExpansionStore
+import com.browknow.launcher.platform.LauncherProStore
+import com.browknow.launcher.platform.TerminalAutocomplete
+import com.browknow.launcher.platform.TerminalColorTheme
+import com.browknow.launcher.platform.TerminalSnippet
 import com.browknow.launcher.state.LauncherUiState
 import com.browknow.launcher.ui.theme.BkAmber
 import com.browknow.launcher.ui.theme.BkAndroid
@@ -105,6 +115,34 @@ fun TerminalApp(
     var showSessionMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
+    var snippets by remember { mutableStateOf(LauncherExpansionStore.loadSnippets(ctx)) }
+    var showAddSnippetDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var colorTheme by remember { mutableStateOf(LauncherProStore.loadTerminalTheme(ctx)) }
+    var persistentHistory by remember { mutableStateOf(LauncherProStore.loadTerminalHistory(ctx)) }
+
+    val exportLogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = session.lines.joinToString("\n") { AnsiTerminalParser.stripAnsi(it.text) }
+                ctx.contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(text.toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+    }
+
+    fun submitWithHistory(cmd: String) {
+        if (cmd.trim().isNotEmpty()) {
+            LauncherProStore.appendTerminalHistory(ctx, cmd)
+            persistentHistory = LauncherProStore.loadTerminalHistory(ctx)
+        }
+        onSubmitSession(session.id, cmd)
+    }
 
     val listState = rememberLazyListState()
     val rootfsPath = state.realDevice?.rootfsPath ?: ""
@@ -115,14 +153,33 @@ fun TerminalApp(
         TerminalSessionMode.ANDROID -> BkAndroid
     }
 
-    LaunchedEffect(session.id, session.lines.size) {
-        if (session.lines.isNotEmpty()) listState.animateScrollToItem(session.lines.lastIndex)
+    val suggestions = remember(input, persistentHistory, snippets) {
+        TerminalAutocomplete.suggest(input, persistentHistory + session.history, snippets, limit = 5)
+    }
+
+    val visibleLines = remember(session.lines, searchOpen, searchQuery) {
+        if (!searchOpen || searchQuery.isBlank()) session.lines
+        else {
+            val q = searchQuery.trim().lowercase()
+            session.lines.filter { AnsiTerminalParser.stripAnsi(it.text).lowercase().contains(q) }
+        }
+    }
+
+    LaunchedEffect(session.id) {
+        val pending = LauncherExpansionStore.consumePendingTerminalCmd()
+        if (!pending.isNullOrBlank()) {
+            submitWithHistory(pending)
+        }
+    }
+
+    LaunchedEffect(session.id, visibleLines.size) {
+        if (visibleLines.isNotEmpty() && !searchOpen) listState.animateScrollToItem(visibleLines.lastIndex)
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF050A0E))
+            .background(Color(colorTheme.bgHex))
             .imePadding()
     ) {
         // Multi-session tab bar + PTY live toggle
@@ -282,6 +339,24 @@ fun TerminalApp(
                         onClick = { showSessionMenu = false; onSetSessionMode(session.id, TerminalSessionMode.PROOT) }
                     )
                     DropdownMenuItem(
+                        text = { Text("Buscar en salida") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        onClick = { showSessionMenu = false; searchOpen = !searchOpen }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Tema de color (${colorTheme.label})") },
+                        leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                        onClick = { showSessionMenu = false; showThemeDialog = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Exportar log (.txt)") },
+                        leadingIcon = { Icon(Icons.Rounded.Save, contentDescription = null) },
+                        onClick = {
+                            showSessionMenu = false
+                            exportLogLauncher.launch("browknow_${session.title.replace(' ', '_')}.txt")
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Copiar salida") },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                         onClick = {
@@ -303,6 +378,34 @@ fun TerminalApp(
             }
         }
 
+        if (searchOpen) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(colorTheme.barBgHex))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Buscar en la salida...", style = MaterialTheme.typography.labelSmall) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("terminal_search_input")
+                )
+                Text(
+                    "${visibleLines.size}",
+                    color = Color(colorTheme.infoHex),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                IconButton(onClick = { searchOpen = false; searchQuery = "" }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar búsqueda", tint = c.tx2)
+                }
+            }
+        }
+
         // ANSI-colored selectable output buffer
         SelectionContainer(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
@@ -311,14 +414,14 @@ fun TerminalApp(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(session.lines, key = { it.id }) { line ->
+                items(visibleLines, key = { it.id }) { line ->
                     val defaultColor = when (line.kind) {
                         "prompt" -> promptColor
-                        "info" -> BkCyan
-                        "ok" -> BkAndroid
-                        "warn" -> BkAmber
-                        "err" -> BkRed
-                        else -> Color(0xFFD5E6E3)
+                        "info" -> Color(colorTheme.infoHex)
+                        "ok" -> Color(colorTheme.okHex)
+                        "warn" -> Color(colorTheme.warnHex)
+                        "err" -> Color(colorTheme.errHex)
+                        else -> Color(colorTheme.textHex)
                     }
                     val rendered = remember(line.text, defaultColor) {
                         AnsiTerminalParser.parseToAnnotatedString(line.text, defaultColor)
@@ -330,6 +433,37 @@ fun TerminalApp(
                         lineHeight = 16.sp,
                         fontWeight = if (line.kind == "prompt") FontWeight.SemiBold else FontWeight.Normal
                     )
+                }
+            }
+        }
+
+        // Live autocomplete suggestions from persistent history & snippets
+        if (suggestions.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(colorTheme.barBgHex))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                suggestions.forEach { sug ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(colorTheme.okHex).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color(colorTheme.okHex).copy(alpha = 0.45f)),
+                        modifier = Modifier.clickable { input = sug }
+                    ) {
+                        Text(
+                            text = sug,
+                            color = Color(colorTheme.okHex),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
@@ -356,23 +490,57 @@ fun TerminalApp(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
-            val chips = listOf("ls -la", "cd ~", "pwd", "id", "uname -a", "df -h", "ps", "proot --version", "help")
-            chips.forEach { cmd ->
+            snippets.forEach { sn ->
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = c.s2,
                     modifier = Modifier.clickable {
-                        onSubmitSession(session.id, cmd)
+                        submitWithHistory(sn.command)
                         histIdx = -1
                     }
                 ) {
-                    Text(
-                        text = cmd,
-                        color = BkCyan,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 9.dp, end = if (sn.id.startsWith("custom_")) 4.dp else 9.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Text(
+                            text = sn.label,
+                            color = BkCyan,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        if (sn.id.startsWith("custom_")) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Eliminar ${sn.label}",
+                                tint = c.tx3,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable {
+                                        val updated = snippets.filterNot { it.id == sn.id }
+                                        snippets = updated
+                                        LauncherExpansionStore.saveSnippets(ctx, updated)
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = BkAndroid.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, BkAndroid.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .clickable { showAddSnippetDialog = true }
+                    .testTag("terminal_add_snippet_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Guardar snippet", tint = BkAndroid, modifier = Modifier.size(14.dp))
+                    Text("Snippet", color = BkAndroid, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -453,7 +621,7 @@ fun TerminalApp(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = {
                     if (input.isNotEmpty() || session.ptyAlive) {
-                        onSubmitSession(session.id, input)
+                        submitWithHistory(input)
                         input = ""
                         histIdx = -1
                     }
@@ -466,7 +634,7 @@ fun TerminalApp(
             IconButton(
                 onClick = {
                     if (input.isNotEmpty()) {
-                        onSubmitSession(session.id, input)
+                        submitWithHistory(input)
                         input = ""
                         histIdx = -1
                     } else if (session.ptyAlive) {
@@ -500,6 +668,91 @@ fun TerminalApp(
                 }) { Text("Guardar") }
             },
             dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showAddSnippetDialog) {
+        var labelDraft by remember { mutableStateOf("") }
+        var cmdDraft by remember { mutableStateOf(input) }
+        AlertDialog(
+            onDismissRequest = { showAddSnippetDialog = false },
+            containerColor = c.s1,
+            title = { Text("Nuevo snippet de terminal", color = c.tx) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = labelDraft,
+                        onValueChange = { labelDraft = it },
+                        singleLine = true,
+                        label = { Text("Etiqueta") },
+                        placeholder = { Text("Ej: Actualizar") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cmdDraft,
+                        onValueChange = { cmdDraft = it },
+                        singleLine = true,
+                        label = { Text("Comando") },
+                        placeholder = { Text("Ej: apt-get update && apt-get upgrade -y") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = cmdDraft.isNotBlank(),
+                    onClick = {
+                        val cmd = cmdDraft.trim()
+                        val lbl = labelDraft.trim().ifBlank { cmd.take(14) }
+                        val updated = snippets + TerminalSnippet("custom_${System.currentTimeMillis()}", lbl, cmd)
+                        snippets = updated
+                        LauncherExpansionStore.saveSnippets(ctx, updated)
+                        showAddSnippetDialog = false
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showAddSnippetDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = c.s1,
+            title = { Text("Tema de la terminal", color = c.tx) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TerminalColorTheme.entries.forEach { t ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(t.bgHex),
+                            border = BorderStroke(
+                                width = if (colorTheme == t) 2.dp else 1.dp,
+                                color = if (colorTheme == t) Color(t.okHex) else c.line
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    colorTheme = t
+                                    LauncherProStore.saveTerminalTheme(ctx, t)
+                                    showThemeDialog = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(t.label, color = Color(t.textHex), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
+                                Text("$ ls -la", color = Color(t.okHex), fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) { Text("Cerrar") }
+            }
         )
     }
 }

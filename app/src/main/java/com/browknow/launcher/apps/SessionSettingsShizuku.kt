@@ -306,14 +306,16 @@ fun SettingsApp(
     onOpenOnboarding: () -> Unit = {},
     onSystemUiFeedback: (String, Boolean) -> Unit = { _, _ -> },
     onToggleBiometricUnlock: (Boolean) -> Unit = {},
-    onToggleBiometricLockedApp: (com.browknow.launcher.bridge.AppId) -> Unit = {}
+    onToggleBiometricLockedApp: (com.browknow.launcher.bridge.AppId) -> Unit = {},
+    onCreateSmartFolders: () -> Unit = {},
+    onOpenTerminalWithCmd: (String) -> Unit = {}
 ) {
     val c = LocalBrowKnowColors.current
     val ctx = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPickCustomWallpaper(uri)
     }
-    val tabs = listOf("General", "Fondo", "Permisos", "Compat", "Barra Sistema", "Widgets")
+    val tabs = listOf("General", "Fondo", "Permisos", "Compat", "Barra Sistema", "Widgets", "Avanzado", "Pro y Red")
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(
             selectedTabIndex = state.settingsTab.coerceIn(0, tabs.lastIndex),
@@ -572,6 +574,15 @@ fun SettingsApp(
                 }
             }
             4 -> SystemBarSettingsTab(state = state, onFeedback = onSystemUiFeedback)
+            6 -> LauncherExtrasPanel(
+                state = state,
+                onCreateSmartFolders = onCreateSmartFolders,
+                onToast = { msg, kind -> onSystemUiFeedback(msg, kind != "err") }
+            )
+            7 -> LauncherProPanel(
+                onRunInTerminal = onOpenTerminalWithCmd,
+                onToast = { msg, kind -> onSystemUiFeedback(msg, kind != "err") }
+            )
             else -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth(), solid = true) {

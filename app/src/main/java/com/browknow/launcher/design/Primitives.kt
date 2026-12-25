@@ -202,6 +202,7 @@ fun SquircleAppIcon(
     iconSize: Dp,
     showLabel: Boolean = true,
     badgeCount: Int = 0,
+    shapeStyle: com.browknow.launcher.platform.IconShapeStyle = com.browknow.launcher.platform.IconShapeStyle.SQUIRCLE,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -209,7 +210,17 @@ fun SquircleAppIcon(
     val c = LocalBrowKnowColors.current
     val grad = appIconGradient(app)
     val worldDot = appWorldColor(app)
-    val shape = RoundedCornerShape((iconSize.value * 0.28f).dp)
+    val shape = when (shapeStyle) {
+        com.browknow.launcher.platform.IconShapeStyle.SQUIRCLE -> RoundedCornerShape((iconSize.value * 0.28f).dp)
+        com.browknow.launcher.platform.IconShapeStyle.CIRCLE -> CircleShape
+        com.browknow.launcher.platform.IconShapeStyle.ROUNDED_SQUARE -> RoundedCornerShape((iconSize.value * 0.14f).dp)
+        com.browknow.launcher.platform.IconShapeStyle.TEARDROP -> RoundedCornerShape(
+            topStart = (iconSize.value * 0.5f).dp,
+            topEnd = (iconSize.value * 0.5f).dp,
+            bottomStart = (iconSize.value * 0.5f).dp,
+            bottomEnd = (iconSize.value * 0.12f).dp
+        )
+    }
 
     Column(
         modifier = modifier
